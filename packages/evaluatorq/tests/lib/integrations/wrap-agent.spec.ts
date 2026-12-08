@@ -53,11 +53,16 @@ mock.module("../../../src/lib/integrations/langchain/convert.js", () => ({
   convertToOpenResponses: () => ({ output: [] }),
 }));
 
-// LangChain dependency mocks — these are needed at import time
+// LangChain dependency mocks, needed at import time. Bun keeps module mocks for the whole run,
+// so they keep the real exports for the specs that load LangChain later.
+const realTools = await import("@langchain/core/tools");
+const realJsonSchema = await import("@langchain/core/utils/json_schema");
 mock.module("@langchain/core/tools", () => ({
+  ...realTools,
   toJsonSchema: (s: unknown) => s,
 }));
 mock.module("@langchain/core/utils/json_schema", () => ({
+  ...realJsonSchema,
   toJsonSchema: (s: unknown) => s,
 }));
 
