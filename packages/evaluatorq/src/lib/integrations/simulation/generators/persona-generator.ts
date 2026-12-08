@@ -8,7 +8,7 @@ import type OpenAI from "openai";
 import { z } from "zod/v4";
 
 import { createRouterClient } from "../client.js";
-import { DEFAULT_SIMULATION_MODEL } from "../defaults.js";
+import { resolveSimulationModel } from "../defaults.js";
 import { withSimulationSpan } from "../tracing.js";
 import type { CommunicationStyle, Persona } from "../types.js";
 import { delimit } from "../utils/sanitize.js";
@@ -23,7 +23,7 @@ const TEMPERATURE_CREATIVE = 0.8;
 const TEMPERATURE_BALANCED = 0.7;
 
 const personaTokenBudget = (numPersonas: number) =>
-  tokenBudgetForItems(numPersonas, 600, 4000);
+  tokenBudgetForItems(numPersonas, 600);
 
 const STYLES = [
   "formal",
@@ -129,7 +129,7 @@ export class PersonaGenerator {
   private client: OpenAI;
 
   constructor(config?: PersonaGeneratorConfig) {
-    this.model = config?.model ?? DEFAULT_SIMULATION_MODEL;
+    this.model = config?.model ?? resolveSimulationModel();
     this.client = config?.client ?? createRouterClient(config?.apiKey);
   }
 

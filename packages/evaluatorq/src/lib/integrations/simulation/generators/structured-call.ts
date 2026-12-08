@@ -8,14 +8,10 @@
 import type OpenAI from "openai";
 import { z } from "zod/v4";
 
-import {
-  getTraceContextHeaders,
-  recordLLMInput,
-  recordLLMResponse,
-  withLLMSpan,
-} from "../tracing.js";
+import { resolveLLMMaxTokens } from "../defaults.js";
+import { withTracedLLMCall } from "../tracing.js";
 import { extractJsonFromResponse } from "../utils/extract-json.js";
-import { isSchemaRejection, toStrictSchema } from "../utils/strict-schema.js";
+import { sendStrictThenLoose, toStrictSchema } from "../utils/strict-schema.js";
 
 const TIMEOUT_MS = 300_000;
 
@@ -28,12 +24,8 @@ export class SimulationGenerationError extends Error {
 }
 
 /** Output tokens for a list of `count` items, so a longer list is not cut off. */
-export function tokenBudgetForItems(
-  count: number,
-  perItem: number,
-  minimum: number,
-): number {
-  return Math.max(minimum, perItem * count);
+export function tokenBudgetForItems(count: number, perItem: number): number {
+  return Math.max(resolveLLMMaxTokens(), perItem * count);
 }
 
 export interface JsonListRequest {
@@ -54,10 +46,9 @@ export interface JsonListRequest {
 /**
  * Request a JSON list from the LLM.
  *
- * A 400 rejecting the schema steps down from strict to the same schema without
- * strict, then to no response_format. The prompts still ask for JSON, and each
- * generator checks every item by hand, because the last step enforces nothing.
- * A truncated response is never retried: the same limit would truncate again.
+ * A 400 rejecting the strict schema retries once with the same schema without
+ * strict; a second rejection is raised. A truncated response is never retried:
+ * the same limit would truncate again.
  */
 export async function requestJsonList(
   request: JsonListRequest,
@@ -80,56 +71,27 @@ export async function requestJsonList(
     { role: "user", content: user },
   ];
 
-  const response = await withLLMSpan(
+  const schema = toStrictSchema(z.object({ [listKey]: z.array(itemSchema) }));
+  const response = await withTracedLLMCall(
     { model, temperature, maxTokens, purpose },
-    async (llmSpan) => {
-      recordLLMInput(llmSpan, [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ]);
-
-      const traceHeaders = await getTraceContextHeaders();
-      const params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming =
-        {
-          model,
-          messages,
-          temperature,
-          max_tokens: maxTokens,
-        };
-
-      const schema = toStrictSchema(
-        z.object({ [listKey]: z.array(itemSchema) }),
-      );
-      const send = (
-        response_format?: OpenAI.ResponseFormatJSONSchema,
-      ): Promise<OpenAI.Chat.Completions.ChatCompletion> =>
+    messages,
+    async ({ headers, record }) => {
+      const res = await sendStrictThenLoose(label, (strict) =>
         client.chat.completions.create(
-          response_format ? { ...params, response_format } : params,
-          { headers: traceHeaders, timeout: TIMEOUT_MS },
-        );
-      const withSchema = (
-        strict: boolean,
-      ): OpenAI.ResponseFormatJSONSchema => ({
-        type: "json_schema",
-        json_schema: { name: listKey, strict, schema },
-      });
-      const stepDown =
-        (next: string) =>
-        (err: unknown): undefined => {
-          if (!isSchemaRejection(err)) {
-            throw err;
-          }
-          console.warn(
-            `${label}: model rejected response_format, retrying ${next}: ${(err as Error).message}`,
-          );
-        };
-
-      const res =
-        (await send(withSchema(true)).catch(stepDown("without strict"))) ??
-        (await send(withSchema(false)).catch(stepDown("without a schema"))) ??
-        (await send());
-
-      recordLLMResponse(llmSpan, res);
+          {
+            model,
+            messages,
+            temperature,
+            max_tokens: maxTokens,
+            response_format: {
+              type: "json_schema",
+              json_schema: { name: listKey, strict, schema },
+            },
+          },
+          { headers, timeout: TIMEOUT_MS },
+        ),
+      );
+      record(res);
       return res;
     },
   );

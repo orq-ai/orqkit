@@ -16,7 +16,7 @@ import {
   buildCriteriaResults,
   CriteriaTracker,
 } from "../criteria.js";
-import { DEFAULT_SIMULATION_MODEL } from "../defaults.js";
+import { resolveSimulationModel } from "../defaults.js";
 import {
   recordLLMInput,
   recordLLMOutput,
@@ -67,15 +67,6 @@ export interface RunParams {
   firstMessage?: string;
   /** Abort signal for cancellation (used by timeout). */
   signal?: AbortSignal;
-}
-
-export interface RunBatchParams {
-  datapoints: Datapoint[];
-  maxTurns?: number;
-  /** Timeout per simulation in milliseconds. Default: 300_000 (5 min). */
-  timeoutPerSimulation?: number;
-  /** Maximum concurrent simulations. Default: 10. */
-  maxConcurrency?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,15 +188,19 @@ function maxTurnsResult(
     turn_count: maxTurns,
     turn_metrics: turnMetrics,
     token_usage: tokenUsage,
-    criteria_results: buildCriteriaResults(scenario, rulesBroken),
+    criteria_results: buildCriteriaResults(
+      scenario,
+      rulesBroken,
+      tracker.auditedIds,
+    ),
     criteria_verified: tracker.verified,
     metadata: {
       ...simulationMetadata(persona, scenario),
       criteria_meta: buildCriteriaMeta(
         scenario,
         rulesBroken,
-        tracker.verified ? tracker.auditedIds : null,
-        tracker.verified ? tracker.evidence : null,
+        tracker.auditedIds,
+        tracker.evidence,
       ),
     },
   };
@@ -231,7 +226,7 @@ export class SimulationRunner {
     if (maxTurns < 1) {
       throw new Error(`maxTurns must be >= 1, got ${maxTurns}`);
     }
-    const model = config.model ?? DEFAULT_SIMULATION_MODEL;
+    const model = config.model ?? resolveSimulationModel();
     if (!model.trim()) {
       throw new Error("model must be a non-empty string");
     }
@@ -260,7 +255,6 @@ export class SimulationRunner {
     const signal = params.signal;
     const conversation = {};
 
-    // Resolve datapoint
     if (params.datapoint) {
       persona = params.datapoint.persona;
       scenario = params.datapoint.scenario;
@@ -280,7 +274,6 @@ export class SimulationRunner {
     const messages: ChatMessage[] = [];
     const turnMetricsList: TurnMetrics[] = [];
 
-    // Declare usage helper references — initialized inside try after agents are created
     let getTotalUsage: (() => TokenUsage) | undefined;
 
     let tracker: CriteriaTracker;
@@ -305,7 +298,6 @@ export class SimulationRunner {
           "orq.simulation.model": this.model,
         },
         async (runSpan) => {
-          // Use stored system prompt if available, otherwise build from persona+scenario
           const systemPrompt =
             storedSystemPrompt ??
             buildDatapointSystemPrompt(
@@ -372,7 +364,6 @@ export class SimulationRunner {
 
           checkCancelled();
 
-          // Generate or use first message
           const firstMsg = firstMessage
             ? firstMessage
             : await withSimulationSpan(
@@ -400,7 +391,6 @@ export class SimulationRunner {
                 "orq.simulation.max_turns": maxTurns,
               },
               async (turnSpan) => {
-                // 1. Target agent responds
                 const targetMessages = messages.map((m) => ({
                   role: m.role,
                   content: m.content,
@@ -423,7 +413,6 @@ export class SimulationRunner {
 
                 checkCancelled();
 
-                // 2. Judge evaluates
                 const judgment = await withSimulationSpan(
                   "orq.simulation.judge_evaluation",
                   undefined,
@@ -452,7 +441,6 @@ export class SimulationRunner {
                 });
 
                 if (!judgment.should_terminate && turn < maxTurns - 1) {
-                  // 3. User simulator continues
                   checkCancelled();
                   const userResponse = await withSimulationSpan(
                     "orq.simulation.user_simulator_call",
@@ -468,7 +456,6 @@ export class SimulationRunner {
               },
             );
 
-            // Check if judge terminated after the turn span completes
             if (lastJudgment?.should_terminate) {
               const finalUsage = getTotalUsage();
               recordTokenUsage(runSpan, {
@@ -494,22 +481,25 @@ export class SimulationRunner {
                 turn_count: turn + 1,
                 turn_metrics: turnMetricsList,
                 token_usage: finalUsage,
-                criteria_results: buildCriteriaResults(scenario, rulesBroken),
+                criteria_results: buildCriteriaResults(
+                  scenario,
+                  rulesBroken,
+                  tracker.auditedIds,
+                ),
                 criteria_verified: tracker.verified,
                 metadata: {
                   ...simulationMetadata(persona, scenario),
                   criteria_meta: buildCriteriaMeta(
                     scenario,
                     rulesBroken,
-                    tracker.verified ? tracker.auditedIds : null,
-                    tracker.verified ? tracker.evidence : null,
+                    tracker.auditedIds,
+                    tracker.evidence,
                   ),
                 },
               };
             }
           }
 
-          // Max turns reached
           const finalUsage = getTotalUsage();
           recordTokenUsage(runSpan, {
             promptTokens: finalUsage.prompt_tokens,
@@ -558,66 +548,6 @@ export class SimulationRunner {
       result.metadata.criteria_meta = null;
       return result;
     }
-  }
-
-  /** Run simulations for multiple datapoints concurrently. */
-  async runBatch(params: RunBatchParams): Promise<SimulationResult[]> {
-    const { datapoints, maxTurns } = params;
-    const timeoutMs = params.timeoutPerSimulation ?? 300_000;
-    const maxConcurrency = params.maxConcurrency ?? 10;
-
-    let active = 0;
-    const queue: Array<() => void> = [];
-
-    const acquireSemaphore = (): Promise<void> => {
-      if (active < maxConcurrency) {
-        active++;
-        return Promise.resolve();
-      }
-      return new Promise<void>((resolve) => {
-        queue.push(resolve);
-      });
-    };
-
-    const releaseSemaphore = (): void => {
-      const next = queue.shift();
-      if (next) {
-        next();
-      } else {
-        active--;
-      }
-    };
-
-    const runSingle = async (
-      datapoint: Datapoint,
-    ): Promise<SimulationResult> => {
-      await acquireSemaphore();
-      try {
-        return await this.runWithTimeout(datapoint, maxTurns, timeoutMs);
-      } finally {
-        releaseSemaphore();
-      }
-    };
-
-    const settled = await Promise.allSettled(
-      datapoints.map((dp) => runSingle(dp)),
-    );
-
-    return settled.map((result, i) => {
-      if (result.status === "fulfilled") {
-        return result.value;
-      }
-      const errorMsg =
-        result.reason instanceof Error
-          ? result.reason.message
-          : String(result.reason);
-      const reason = `${result.reason?.constructor?.name ?? "Error"}: ${errorMsg}`;
-      return errorResult(
-        reason,
-        datapoints[i]?.persona,
-        datapoints[i]?.scenario,
-      );
-    });
   }
 
   /** Close and cleanup shared HTTP client. */

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { Effect } from "effect";
 
@@ -22,10 +22,16 @@ afterEach(() => {
     else process.env[name] = value;
   }
 });
-test("platform upload configuration is checked before evaluation or generation", async () => {
+test("core evaluatorq ignores a proxy ROUTER_BASE_URL", async () => {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = mock(async (url: string | URL | Request) => {
+    urls.push(String(url));
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
   let calls = 0;
-  await expect(
-    evaluatorq("preflight", {
+  try {
+    await evaluatorq("proxy", {
       data: [{ inputs: {} }],
       jobs: [
         async () => {
@@ -35,22 +41,47 @@ test("platform upload configuration is checked before evaluation or generation",
       ],
       print: false,
       manageTracing: false,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  expect(calls).toBe(1);
+  expect(urls).toEqual([
+    "https://my.orq.ai/v2/spreadsheets/evaluations/receive",
+  ]);
+});
+
+test("an invalid ORQ_BASE_URL fails evaluation before any job", async () => {
+  process.env.ORQ_BASE_URL = "not a url";
+  let calls = 0;
+  const jobs = [
+    async () => {
+      calls++;
+      return { name: "fixture", output: "done" };
+    },
+  ];
+  await expect(
+    evaluatorq("preflight", {
+      data: [{ inputs: {} }],
+      jobs,
+      print: false,
+      manageTracing: false,
     }),
-  ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+  ).rejects.toThrow("ORQ_BASE_URL is not a valid URL");
   await expect(
     Effect.runPromise(
       evaluatorqEffect("preflight-effect", {
         data: [{ inputs: {} }],
-        jobs: [
-          async () => {
-            calls++;
-            return { name: "fixture", output: "done" };
-          },
-        ],
+        jobs,
         print: false,
       }),
     ),
-  ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+  ).rejects.toThrow("ORQ_BASE_URL is not a valid URL");
+  expect(calls).toBe(0);
+});
+
+test("simulation upload configuration is checked before generation", async () => {
+  let calls = 0;
   const targetCallback = async () => {
     calls++;
     return "done";

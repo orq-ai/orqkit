@@ -224,4 +224,38 @@ describe("evaluatorqEffect sendResults", () => {
 
     expect(fetchSpy).toHaveBeenCalled();
   });
+
+  test("uploads to the same production host as the SDK clients", async () => {
+    process.env.ORQ_API_KEY = "test-key";
+    const originalBase = process.env.ORQ_BASE_URL;
+    const originalRouter = process.env.ROUTER_BASE_URL;
+    delete process.env.ORQ_BASE_URL;
+    process.env.ROUTER_BASE_URL = "https://myproxy.example.com/openai";
+    const urls: string[] = [];
+    globalThis.fetch = mock(async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    try {
+      await Effect.runPromise(
+        evaluatorqEffect("proxy-router", {
+          data: [{ inputs: {} }],
+          jobs: [async () => ({ name: "job", output: "ok" })],
+          print: false,
+        }),
+      );
+    } finally {
+      if (originalBase !== undefined) process.env.ORQ_BASE_URL = originalBase;
+      if (originalRouter === undefined) {
+        delete process.env.ROUTER_BASE_URL;
+      } else {
+        process.env.ROUTER_BASE_URL = originalRouter;
+      }
+    }
+
+    expect(urls).toEqual([
+      "https://my.orq.ai/v2/spreadsheets/evaluations/receive",
+    ]);
+  });
 });

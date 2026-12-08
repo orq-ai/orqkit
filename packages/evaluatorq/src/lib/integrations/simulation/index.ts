@@ -31,7 +31,10 @@ export {
   CriteriaTracker,
   criterionIdFor,
 } from "./criteria.js";
-export { DEFAULT_SIMULATION_MODEL } from "./defaults.js";
+export {
+  DEFAULT_SIMULATION_MODEL,
+  resolveSimulationModel,
+} from "./defaults.js";
 export type { SimulationScorer } from "./evaluators/index.js";
 // --- Evaluators ---
 export {
@@ -57,7 +60,6 @@ export {
   applyRandomPerturbation,
 } from "./quality/message-perturbation.js";
 export type {
-  RunBatchParams,
   RunParams,
   SimulationRunnerConfig,
   TargetAgent,

@@ -9,7 +9,7 @@ import type OpenAI from "openai";
 import type { DataPoint, Job, Output } from "../../types.js";
 import { fromOrqAgent } from "./adapters.js";
 import { toOpenResponses } from "./convert.js";
-import { DEFAULT_SIMULATION_MODEL } from "./defaults.js";
+import { resolveSimulationModel } from "./defaults.js";
 import { failureReason } from "./evaluators/index.js";
 import { FirstMessageGenerator } from "./generators/first-message-generator.js";
 import {
@@ -31,7 +31,7 @@ export interface SimulationJobOptions {
   agentKey?: string;
   /** Maximum conversation turns per simulation. Defaults to 10. */
   maxTurns?: number;
-  /** Model used for user simulator and judge agents. Defaults to DEFAULT_SIMULATION_MODEL. */
+  /** Model used for user simulator and judge agents. Defaults to EVALUATORQ_FAST_MODEL, then DEFAULT_SIMULATION_MODEL. */
   model?: string;
   /** Pre-configured client for the user simulator, judge and first messages. */
   client?: OpenAI;
@@ -113,40 +113,19 @@ export function wrapSimulationAgent(options: SimulationJobOptions): Job {
   });
 
   return async (data: DataPoint, _row: number) => {
-    let firstMessages: FirstMessageGenerator | undefined;
-    const getFirstMessages = () => {
-      firstMessages ??= new FirstMessageGenerator({ model, client });
-      return firstMessages;
-    };
-
-    const input = extractSingleInput(data.inputs);
-
     const result = await runSimulationInput(
-      input,
+      extractSingleInput(data.inputs),
       runner,
       maxTurns,
-      getFirstMessages,
+      () => new FirstMessageGenerator({ model, client }),
       timeoutPerSimulation,
     );
-    const generationUsage = (
-      firstMessages as FirstMessageGenerator | undefined
-    )?.getUsage();
-    if (generationUsage)
-      result.token_usage = {
-        prompt_tokens:
-          result.token_usage.prompt_tokens + generationUsage.prompt_tokens,
-        completion_tokens:
-          result.token_usage.completion_tokens +
-          generationUsage.completion_tokens,
-        total_tokens:
-          result.token_usage.total_tokens + generationUsage.total_tokens,
-      };
 
     return {
       name,
       output: toOpenResponses(
         result,
-        model ?? DEFAULT_SIMULATION_MODEL,
+        model ?? resolveSimulationModel(),
       ) as unknown as Output,
       error: failureReason(result) ?? undefined,
     };

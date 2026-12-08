@@ -8,7 +8,7 @@ import type OpenAI from "openai";
 import { z } from "zod/v4";
 
 import { createRouterClient } from "../client.js";
-import { DEFAULT_SIMULATION_MODEL } from "../defaults.js";
+import { resolveSimulationModel } from "../defaults.js";
 import { withSimulationSpan } from "../tracing.js";
 import type {
   ConversationStrategy,
@@ -29,7 +29,7 @@ const TEMPERATURE_BALANCED = 0.7;
 const TEMPERATURE_EDGE_CASE = 0.9;
 
 const scenarioTokenBudget = (numScenarios: number) =>
-  tokenBudgetForItems(numScenarios, 500, 6000);
+  tokenBudgetForItems(numScenarios, 500);
 
 const EMOTIONS = [
   "neutral",
@@ -287,7 +287,7 @@ export class ScenarioGenerator {
   private client: OpenAI;
 
   constructor(config?: ScenarioGeneratorConfig) {
-    this.model = config?.model ?? DEFAULT_SIMULATION_MODEL;
+    this.model = config?.model ?? resolveSimulationModel();
     this.client = config?.client ?? createRouterClient(config?.apiKey);
   }
 

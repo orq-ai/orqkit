@@ -3,7 +3,7 @@ import { Effect, pipe } from "effect";
 import type { Orq } from "@orq-ai/node";
 
 import { processDataPointEffect } from "./effects.js";
-import { configuredOrqHost } from "./orq-host.js";
+import { resolveOrqHost } from "./orq-host.js";
 import {
   ProgressService,
   ProgressServiceLive,
@@ -32,10 +32,9 @@ import type {
   Job,
 } from "./types.js";
 
-async function setupOrqClient(apiKey: string) {
+async function setupOrqClient(apiKey: string, serverURL: string) {
   try {
     const client = await import("@orq-ai/node");
-    const serverURL = configuredOrqHost() ?? "https://my.orq.ai";
 
     return new client.Orq({ apiKey, serverURL });
   } catch (error: unknown) {
@@ -173,8 +172,10 @@ export async function evaluatorq(
   _name: string,
   params: EvaluatorParams,
 ): Promise<EvaluatorqResult> {
-  if (params.sendResults !== false && process.env.ORQ_API_KEY)
-    configuredOrqHost();
+  const orqHost =
+    params.sendResults !== false && process.env.ORQ_API_KEY
+      ? (params.baseUrl ?? resolveOrqHost())
+      : undefined;
   const {
     data,
     evaluators = [],
@@ -183,7 +184,6 @@ export async function evaluatorq(
     print = true,
     description,
     path,
-    sendResults = true,
     manageTracing = true,
   } = params;
 
@@ -206,7 +206,10 @@ export async function evaluatorq(
 
   // Only dataset fetching needs the SDK, uploads go over plain fetch.
   if (orqApiKey && "datasetId" in data) {
-    orqClient = await setupOrqClient(orqApiKey);
+    orqClient = await setupOrqClient(
+      orqApiKey,
+      params.baseUrl ?? resolveOrqHost(),
+    );
   }
 
   const startTime = new Date();
@@ -422,7 +425,7 @@ export async function evaluatorq(
         ? Effect.tap((results) => displayResultsTableEffect(results, _name))
         : Effect.tap(() => Effect.void),
       // Send results to Orq when API key is available
-      orqApiKey && sendResults
+      orqApiKey && orqHost
         ? Effect.tap((results) =>
             sendResultsToOrqEffect(
               orqApiKey,
@@ -433,6 +436,7 @@ export async function evaluatorq(
               startTime,
               new Date(),
               path,
+              orqHost,
             ),
           )
         : Effect.tap(() => Effect.void),
@@ -506,7 +510,7 @@ export async function evaluatorq(
         ? Effect.tap((results) => displayResultsTableEffect(results, _name))
         : Effect.tap(() => Effect.void),
       // Send results to Orq when API key is available
-      orqApiKey && sendResults
+      orqApiKey && orqHost
         ? Effect.tap((results) =>
             sendResultsToOrqEffect(
               orqApiKey,
@@ -517,6 +521,7 @@ export async function evaluatorq(
               startTime,
               new Date(),
               path,
+              orqHost,
             ),
           )
         : Effect.tap(() => Effect.void),
@@ -556,9 +561,12 @@ export const evaluatorqEffect = (
   _name: string,
   params: EvaluatorParams,
 ): Effect.Effect<EvaluatorqResult, Error, never> => {
+  let orqHost: string | undefined;
   try {
-    if (params.sendResults !== false && process.env.ORQ_API_KEY)
-      configuredOrqHost();
+    orqHost =
+      params.sendResults !== false && process.env.ORQ_API_KEY
+        ? (params.baseUrl ?? resolveOrqHost())
+        : undefined;
   } catch (error) {
     return Effect.fail(
       error instanceof Error ? error : new Error(String(error)),
@@ -572,7 +580,6 @@ export const evaluatorqEffect = (
     print = true,
     description,
     path,
-    sendResults = true,
   } = params;
 
   const startTime = new Date();
@@ -593,7 +600,7 @@ export const evaluatorqEffect = (
 
       const orqClient = yield* _(
         Effect.tryPromise({
-          try: () => setupOrqClient(apiKey),
+          try: () => setupOrqClient(apiKey, params.baseUrl ?? resolveOrqHost()),
           catch: (error) =>
             new Error(
               `Failed to setup Orq client: ${error instanceof Error ? error.message : String(error)}`,
@@ -631,7 +638,7 @@ export const evaluatorqEffect = (
           apiKey,
           startTime,
           path,
-          sendResults,
+          orqHost,
         ),
       );
     });
@@ -650,7 +657,7 @@ export const evaluatorqEffect = (
     undefined,
     startTime,
     path,
-    sendResults,
+    orqHost,
   );
 };
 
@@ -667,7 +674,7 @@ const runEvaluationEffect = (
   apiKey: string | undefined,
   startTime: Date,
   path: string | undefined,
-  sendResults: boolean,
+  orqHost: string | undefined,
 ): Effect.Effect<EvaluatorqResult, Error, never> => {
   // Use API key from parameter or environment
   const orqApiKey = apiKey || process.env.ORQ_API_KEY;
@@ -712,7 +719,7 @@ const runEvaluationEffect = (
         )
       : Effect.tap(() => Effect.void),
     // Send results to Orq when API key is available
-    orqApiKey && sendResults
+    orqApiKey && orqHost
       ? Effect.tap((results) =>
           sendResultsToOrqEffect(
             orqApiKey,
@@ -723,6 +730,7 @@ const runEvaluationEffect = (
             startTime,
             new Date(),
             path,
+            orqHost,
           ),
         )
       : Effect.tap(() => Effect.void),

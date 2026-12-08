@@ -47,36 +47,68 @@ export type SimulationInput =
 
 /**
  * Run one conversation. Never throws: a failed first message fails this row
- * only, and the other rows keep going.
+ * only, and the other rows keep going. Tokens spent on the first message count
+ * toward the row's token_usage.
  */
 export async function runSimulationInput(
   input: SimulationInput,
   runner: SimulationRunner,
   maxTurns: number,
-  getFirstMessages: () => FirstMessageGenerator,
+  createFirstMessages: () => FirstMessageGenerator,
   timeoutMs: number = SIMULATION_TIMEOUT_MS,
 ): Promise<SimulationResult> {
   if ("datapoint" in input) {
     return runner.runWithTimeout(input.datapoint, maxTurns, timeoutMs);
   }
+  const { persona, scenario, firstMessage } = input;
+  if (firstMessage) {
+    return runner.runWithTimeout(
+      generateDatapoint(persona, scenario, firstMessage),
+      maxTurns,
+      timeoutMs,
+    );
+  }
+  const firstMessages = createFirstMessages();
+  const result = await runWithGeneratedFirstMessage(
+    persona,
+    scenario,
+    runner,
+    maxTurns,
+    firstMessages,
+    timeoutMs,
+  );
+  const usage = firstMessages.getUsage();
+  result.token_usage = {
+    prompt_tokens: result.token_usage.prompt_tokens + usage.prompt_tokens,
+    completion_tokens:
+      result.token_usage.completion_tokens + usage.completion_tokens,
+    total_tokens: result.token_usage.total_tokens + usage.total_tokens,
+  };
+  return result;
+}
 
-  const { persona, scenario } = input;
+async function runWithGeneratedFirstMessage(
+  persona: Persona,
+  scenario: Scenario,
+  runner: SimulationRunner,
+  maxTurns: number,
+  firstMessages: FirstMessageGenerator,
+  timeoutMs: number,
+): Promise<SimulationResult> {
   const startedAt = Date.now();
-  let firstMessage = input.firstMessage;
-  if (!firstMessage) {
-    try {
-      const generated = await withinLimit(
-        getFirstMessages().generate(persona, scenario),
-        timeoutMs,
-      );
-      if (generated === TIMED_OUT) {
-        return timedOutResult(errorResult("", persona, scenario), timeoutMs);
-      }
-      firstMessage = generated;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      return errorResult(`First message failed: ${reason}`, persona, scenario);
+  let firstMessage: string;
+  try {
+    const generated = await withinLimit(
+      firstMessages.generate(persona, scenario),
+      timeoutMs,
+    );
+    if (generated === TIMED_OUT) {
+      return timedOutResult(errorResult("", persona, scenario), timeoutMs);
     }
+    firstMessage = generated;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return errorResult(`First message failed: ${reason}`, persona, scenario);
   }
 
   return runner.runWithTimeout(

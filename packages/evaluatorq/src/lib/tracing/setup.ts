@@ -21,7 +21,7 @@
 import type { Tracer } from "@opentelemetry/api";
 import type { NodeSDK } from "@opentelemetry/sdk-node";
 
-import { configuredOrqHost } from "../orq-host.js";
+import { resolveOrqHost } from "../orq-host.js";
 
 let sdk: NodeSDK | null = null;
 let tracer: Tracer | null = null;
@@ -65,10 +65,7 @@ export function getOtlpEndpoint(): string | undefined {
   // If ORQ_API_KEY is set, derive endpoint from the configured host or use default
   if (process.env.ORQ_API_KEY) {
     try {
-      const baseUrl = configuredOrqHost();
-      if (!baseUrl) {
-        return "https://api.orq.ai/v2/otel";
-      }
+      const baseUrl = resolveOrqHost({ legacyRouter: true });
       // Transform my.*.orq.ai -> api.*.orq.ai/v2/otel
       // e.g., https://my.staging.orq.ai -> https://api.staging.orq.ai/v2/otel
       // e.g., https://my.orq.ai -> https://api.orq.ai/v2/otel

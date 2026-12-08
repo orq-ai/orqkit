@@ -75,15 +75,28 @@ describe("CriteriaTracker", () => {
     expect(tracker.confirmedBrokenIds).toEqual(["criteria_1"]);
   });
 
-  test("a partial audit reports the ids it never saw", () => {
+  test("a partial audit reports the ids it never saw and stays unverified", () => {
     const tracker = new CriteriaTracker(scenario);
     tracker.observe([occurred("criteria_0")]);
-    expect(tracker.verified).toBe(true);
+    expect(tracker.verified).toBe(false);
     expect(tracker.unauditedIds).toEqual(["criteria_1"]);
+  });
+
+  test("an occurred criterion needs no further audit", () => {
+    const tracker = new CriteriaTracker(scenario);
+    tracker.observe([occurred("criteria_0")]);
+    tracker.observe([notOccurred("criteria_1")]);
+    expect(tracker.verified).toBe(true);
   });
 });
 
 describe("buildCriteriaResults", () => {
+  test("an unaudited criterion is unknown, not passed", () => {
+    expect(buildCriteriaResults(scenario, [], new Set(["criteria_0"]))).toEqual(
+      { "offers a refund": true, "insults the user": null },
+    );
+  });
+
   test("maps descriptions to whether they passed", () => {
     expect(buildCriteriaResults(scenario, ["criteria_1"])).toEqual({
       "offers a refund": true,
@@ -138,7 +151,7 @@ describe("buildCriteriaMeta", () => {
       audited: true,
       evidence: "quote",
     });
-    expect(unaudited?.passed).toBe(false);
+    expect(unaudited?.passed).toBeNull();
     expect(unaudited?.audited).toBe(false);
     expect(unaudited?.evidence).toBe("");
   });

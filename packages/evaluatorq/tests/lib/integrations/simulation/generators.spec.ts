@@ -154,9 +154,9 @@ describe("PersonaGenerator", () => {
     expect(seen[1]?.json_schema?.schema).toEqual(seen[0]?.json_schema?.schema);
   });
 
-  test("a 400 on any schema retries without response_format", async () => {
+  test("a 400 on the strict schema retries once without strict", async () => {
     const { client, seen, timeouts } = rejectingClient(
-      (format) => format !== undefined,
+      (format) => format?.json_schema?.strict === true,
     );
 
     const personas = await generateOne(new PersonaGenerator({ client }));
@@ -165,19 +165,17 @@ describe("PersonaGenerator", () => {
     expect(seen.map((format) => format?.json_schema?.strict)).toEqual([
       true,
       false,
-      undefined,
     ]);
-    expect(seen[2]).toBeUndefined();
-    expect(timeouts).toEqual([300_000, 300_000, 300_000]);
+    expect(timeouts).toEqual([300_000, 300_000]);
   });
 
-  test("a 400 with no response_format raises", async () => {
+  test("a 400 on the non-strict schema raises instead of dropping it", async () => {
     const { client, seen } = rejectingClient(() => true);
 
     await expect(generateOne(new PersonaGenerator({ client }))).rejects.toThrow(
       "Invalid schema",
     );
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(2);
   });
 
   test("a 400 that does not name the schema raises without a retry", async () => {
@@ -369,9 +367,9 @@ describe("generator token budgets", () => {
   const personas = (client: OpenAI) => new PersonaGenerator({ client });
 
   test.each([
-    ["generate", 1, 4000],
+    ["generate", 1, 10000],
     ["generate", 20, 12000],
-    ["generateWithCoverage", 1, 4000],
+    ["generateWithCoverage", 1, 10000],
     ["generateWithCoverage", 20, 12000],
   ] as const)("personas %s n=%d asks for %d", async (method, count, want) => {
     const got = await budget((client) =>
@@ -381,13 +379,13 @@ describe("generator token budgets", () => {
   });
 
   test.each([
-    ["generate", 1, 6000],
+    ["generate", 1, 10000],
     ["generate", 20, 10000],
-    ["generateWithCoverage", 1, 6000],
+    ["generateWithCoverage", 1, 10000],
     ["generateWithCoverage", 20, 10000],
-    ["generateBoundaryScenarios", 1, 6000],
+    ["generateBoundaryScenarios", 1, 10000],
     ["generateBoundaryScenarios", 20, 10000],
-    ["generateSecurityScenarios", 1, 6000],
+    ["generateSecurityScenarios", 1, 10000],
     ["generateSecurityScenarios", 20, 10000],
   ] as const)("scenarios %s n=%d asks for %d", async (method, count, want) => {
     const got = await budget((client) =>
@@ -397,7 +395,7 @@ describe("generator token budgets", () => {
   });
 
   test.each([
-    [1, 6000],
+    [1, 10000],
     [20, 10000],
   ])("scenarios generateEdgeCases n=%d asks for %d", async (count, want) => {
     const got = await budget((client) =>
@@ -407,6 +405,23 @@ describe("generator token budgets", () => {
       }),
     );
     expect(got).toBe(want);
+  });
+
+  test("EVALUATORQ_LLM_MAX_TOKENS raises every generator floor", async () => {
+    const saved = process.env.EVALUATORQ_LLM_MAX_TOKENS;
+    process.env.EVALUATORQ_LLM_MAX_TOKENS = "16000";
+    try {
+      const personaBudget = await budget((client) =>
+        personas(client).generate({ ...description, numPersonas: 1 }),
+      );
+      const { client, requests } = makeFakeClient();
+      await new FirstMessageGenerator({ client }).generate(persona, scenario);
+      expect(personaBudget).toBe(16000);
+      expect(requests.firstMessage[0]?.max_tokens).toBe(16000);
+    } finally {
+      if (saved === undefined) delete process.env.EVALUATORQ_LLM_MAX_TOKENS;
+      else process.env.EVALUATORQ_LLM_MAX_TOKENS = saved;
+    }
   });
 });
 

@@ -1,5 +1,10 @@
+export const DEFAULT_ORQ_HOST = "https://my.orq.ai";
+const ROUTER_PATH = "/v3/router";
+
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const warnedPlainHttp = new Set<string>();
+let warnedRouterBaseUrl = false;
+let warnedRouterOverride = false;
 
 export function parseHostUrl(name: string, value: string): URL {
   const invalid = new Error(`${name} is not a valid URL: "${value}"`);
@@ -25,26 +30,33 @@ export function parseHostUrl(name: string, value: string): URL {
   return url;
 }
 
+function hostFromOrqBaseUrl(value: string): string {
+  const url = parseHostUrl("ORQ_BASE_URL", value);
+  const prefix = url.pathname
+    .replace(/\/+$/, "")
+    .replace(/\/v\d+\/router$/, "");
+  return `${url.origin}${prefix}`;
+}
+
 /**
- * The Orq host the environment points at, or undefined when it names none, so
- * each caller keeps its own production default.
+ * The Orq platform host, from ORQ_BASE_URL or production.
  *
- * A versioned ROUTER_BASE_URL can also identify the platform host. Other
- * router URLs require ORQ_BASE_URL so platform data cannot reach a proxy.
+ * Simulation and tracing pass `legacyRouter` so a versioned ROUTER_BASE_URL
+ * still names the host; any other router URL could be a proxy, so platform
+ * data then needs ORQ_BASE_URL.
  */
-export function configuredOrqHost(): string | undefined {
+export function resolveOrqHost({
+  legacyRouter = false,
+}: {
+  legacyRouter?: boolean;
+} = {}): string {
   const orqBaseUrl = process.env.ORQ_BASE_URL;
   if (orqBaseUrl) {
-    const url = parseHostUrl("ORQ_BASE_URL", orqBaseUrl);
-    const prefix = url.pathname
-      .replace(/\/+$/, "")
-      .replace(/\/v\d+\/router$/, "");
-    return `${url.origin}${prefix}`;
+    return hostFromOrqBaseUrl(orqBaseUrl);
   }
-
-  const routerBaseUrl = process.env.ROUTER_BASE_URL;
+  const routerBaseUrl = legacyRouter ? process.env.ROUTER_BASE_URL : undefined;
   if (!routerBaseUrl) {
-    return undefined;
+    return DEFAULT_ORQ_HOST;
   }
   const url = parseHostUrl("ROUTER_BASE_URL", routerBaseUrl);
   const route = url.pathname.match(/^(.*)\/v\d+\/router\/?$/);
@@ -54,4 +66,33 @@ export function configuredOrqHost(): string | undefined {
     );
   }
   return `${url.origin}${route[1]}`;
+}
+
+/**
+ * The router URL for simulation calls.
+ *
+ * ORQ_BASE_URL wins. ROUTER_BASE_URL still works with a warning, because
+ * ignoring it would silently move staging users onto production.
+ */
+export function resolveRouterBaseUrl(): string {
+  const routerBaseUrl = process.env.ROUTER_BASE_URL;
+  const orqBaseUrl = process.env.ORQ_BASE_URL;
+  if (orqBaseUrl) {
+    if (routerBaseUrl && !warnedRouterOverride) {
+      warnedRouterOverride = true;
+      console.warn(
+        "ROUTER_BASE_URL is ignored because ORQ_BASE_URL is also set. Remove ROUTER_BASE_URL to avoid ambiguity.",
+      );
+    }
+    return `${hostFromOrqBaseUrl(orqBaseUrl)}${ROUTER_PATH}`;
+  }
+  if (!routerBaseUrl) {
+    return `${DEFAULT_ORQ_HOST}${ROUTER_PATH}`;
+  }
+  if (!warnedRouterBaseUrl) {
+    warnedRouterBaseUrl = true;
+    console.warn("ROUTER_BASE_URL is deprecated; set ORQ_BASE_URL instead.");
+  }
+  parseHostUrl("ROUTER_BASE_URL", routerBaseUrl);
+  return routerBaseUrl;
 }

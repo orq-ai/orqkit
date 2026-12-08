@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-import { configuredOrqHost } from "../../src/lib/orq-host.js";
+import { resolveOrqHost } from "../../src/lib/orq-host.js";
 import { getOtlpEndpoint } from "../../src/lib/tracing/setup.js";
 
 const fixture = fileURLToPath(
@@ -15,7 +15,7 @@ const NAMES = [
   "OTEL_EXPORTER_OTLP_ENDPOINT",
 ];
 
-describe("configuredOrqHost", () => {
+describe("resolveOrqHost", () => {
   const saved = new Map(NAMES.map((name) => [name, process.env[name]]));
 
   beforeEach(() => {
@@ -34,8 +34,14 @@ describe("configuredOrqHost", () => {
     }
   });
 
-  test("is undefined when nothing is set", () => {
-    expect(configuredOrqHost()).toBeUndefined();
+  test("defaults to production when nothing is set", () => {
+    expect(resolveOrqHost()).toBe("https://my.orq.ai");
+    expect(resolveOrqHost({ legacyRouter: true })).toBe("https://my.orq.ai");
+  });
+
+  test("core ignores ROUTER_BASE_URL, even a proxy one", () => {
+    process.env.ROUTER_BASE_URL = "https://myproxy.example.com/openai";
+    expect(resolveOrqHost()).toBe("https://my.orq.ai");
   });
 
   test.each([
@@ -48,14 +54,14 @@ describe("configuredOrqHost", () => {
     ["https://gw.example/orq/v3/router", "https://gw.example/orq"],
   ])("ORQ_BASE_URL %s gives %s", (value, want) => {
     process.env.ORQ_BASE_URL = value;
-    expect(configuredOrqHost()).toBe(want);
+    expect(resolveOrqHost()).toBe(want);
   });
 
   test.each(["my.orq.ai", "not a url", "localhost:3000", "ftp://a.example"])(
     "ORQ_BASE_URL %s raises by name",
     (value) => {
       process.env.ORQ_BASE_URL = value;
-      expect(() => configuredOrqHost()).toThrow("ORQ_BASE_URL");
+      expect(() => resolveOrqHost()).toThrow("ORQ_BASE_URL");
     },
   );
 
@@ -66,8 +72,8 @@ describe("configuredOrqHost", () => {
     process.env[name] = value;
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
-      configuredOrqHost();
-      configuredOrqHost();
+      resolveOrqHost({ legacyRouter: true });
+      resolveOrqHost({ legacyRouter: true });
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0]?.[0])).toContain(name);
     } finally {
@@ -84,7 +90,7 @@ describe("configuredOrqHost", () => {
     process.env.ORQ_BASE_URL = value;
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
-      configuredOrqHost();
+      resolveOrqHost();
       expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
@@ -95,7 +101,7 @@ describe("configuredOrqHost", () => {
     "ROUTER_BASE_URL %s gives its origin",
     (value) => {
       process.env.ROUTER_BASE_URL = value;
-      expect(configuredOrqHost()).toBe("https://b.example");
+      expect(resolveOrqHost({ legacyRouter: true })).toBe("https://b.example");
     },
   );
 
@@ -103,7 +109,9 @@ describe("configuredOrqHost", () => {
     "platform operations require an explicit host for legacy proxy %s",
     async (value) => {
       process.env.ROUTER_BASE_URL = value;
-      expect(() => configuredOrqHost()).toThrow("set ORQ_BASE_URL explicitly");
+      expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
+        "set ORQ_BASE_URL explicitly",
+      );
       process.env.ORQ_API_KEY = "test-key";
       const warn = spyOn(console, "warn").mockImplementation(() => {});
       try {
@@ -115,14 +123,14 @@ describe("configuredOrqHost", () => {
         warn.mockRestore();
       }
       process.env.ORQ_BASE_URL = "https://platform.example/prefix";
-      expect(configuredOrqHost()).toBe("https://platform.example/prefix");
+      expect(resolveOrqHost()).toBe("https://platform.example/prefix");
     },
   );
 
   test("ORQ_BASE_URL wins over ROUTER_BASE_URL", () => {
     process.env.ORQ_BASE_URL = "https://a.example";
     process.env.ROUTER_BASE_URL = "https://b.example/v3/router";
-    expect(configuredOrqHost()).toBe("https://a.example");
+    expect(resolveOrqHost({ legacyRouter: true })).toBe("https://a.example");
   });
 
   test.each([
@@ -130,7 +138,7 @@ describe("configuredOrqHost", () => {
     ["https://gw.example/orq/v2/router/", "https://gw.example/orq"],
   ])("ROUTER_BASE_URL %s keeps its prefix", (value, want) => {
     process.env.ROUTER_BASE_URL = value;
-    expect(configuredOrqHost()).toBe(want);
+    expect(resolveOrqHost({ legacyRouter: true })).toBe(want);
   });
 
   test.each([
@@ -140,7 +148,9 @@ describe("configuredOrqHost", () => {
     "ftp://b.example/v3/router",
   ])("ROUTER_BASE_URL %s raises by name", (value) => {
     process.env.ROUTER_BASE_URL = value;
-    expect(() => configuredOrqHost()).toThrow("ROUTER_BASE_URL");
+    expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
+      "ROUTER_BASE_URL",
+    );
   });
 
   test("tracing keeps the gateway prefix the other clients use", () => {
@@ -204,10 +214,11 @@ describe("SDK clients", () => {
   }
 
   test.each(["dataset", "deployment"])(
-    "the %s client reaches the host of a ROUTER_BASE_URL set on its own",
+    "the %s client reaches ORQ_BASE_URL and ignores ROUTER_BASE_URL",
     async (mode) => {
       const { serverURLs } = await run(mode, {
-        ROUTER_BASE_URL: "https://staging.example/v3/router",
+        ORQ_BASE_URL: "https://staging.example",
+        ROUTER_BASE_URL: "https://myproxy.example.com/openai",
       });
 
       expect(serverURLs).toEqual(["https://staging.example"]);

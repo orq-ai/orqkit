@@ -6,7 +6,7 @@
 
 import type OpenAI from "openai";
 
-import { DEFAULT_SIMULATION_MODEL } from "../defaults.js";
+import { resolveSimulationModel } from "../defaults.js";
 import { applyRandomPerturbation } from "../quality/message-perturbation.js";
 import type { Datapoint, Persona, Scenario } from "../types.js";
 import { generateDatapoint } from "../utils/prompt-builders.js";
@@ -85,7 +85,7 @@ export class DatapointGenerator {
   private firstMessageGenerator: FirstMessageGenerator;
 
   constructor(config?: DatapointGeneratorConfig) {
-    this.model = config?.model ?? DEFAULT_SIMULATION_MODEL;
+    this.model = config?.model ?? resolveSimulationModel();
     this.rateLimitDelay = config?.rateLimitDelay ?? DEFAULT_RATE_LIMIT_DELAY;
     this.semaphore = new Semaphore(
       config?.maxConcurrentCalls ?? DEFAULT_MAX_CONCURRENT_CALLS,

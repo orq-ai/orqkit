@@ -26,3 +26,25 @@ export function isSchemaRejection(err: unknown): boolean {
   if (!(err instanceof OpenAI.APIError) || err.status !== 400) return false;
   return SCHEMA_REJECTION.test(err.message);
 }
+
+/**
+ * Send with a strict schema, and once more without strict when the provider
+ * rejects it. A second rejection is raised: with no schema at all nothing
+ * would check the output.
+ */
+export async function sendStrictThenLoose<T>(
+  label: string,
+  send: (strict: boolean) => Promise<T>,
+): Promise<T> {
+  try {
+    return await send(true);
+  } catch (err) {
+    if (!isSchemaRejection(err)) {
+      throw err;
+    }
+    console.warn(
+      `${label}: model rejected the strict schema, retrying without strict: ${(err as Error).message}`,
+    );
+  }
+  return send(false);
+}

@@ -34,9 +34,9 @@ export class CriteriaTracker {
     }
   }
 
-  /** True when there is nothing to audit or at least one audit arrived. */
+  /** True when every criterion has occurred or been audited at least once. */
   get verified(): boolean {
-    return this.criteria.length === 0 || this.anyAudit;
+    return this.ids.every((id) => this.occurred.get(id) || this.seen.has(id));
   }
 
   get auditedIds(): Set<string> {
@@ -133,20 +133,35 @@ export class CriteriaTracker {
   }
 }
 
+function criterionPassed(
+  id: string,
+  broken: Set<string>,
+  auditedIds: Set<string> | null | undefined,
+): boolean | null {
+  return auditedIds && !auditedIds.has(id) ? null : !broken.has(id);
+}
+
 /**
- * Map each criterion description to whether it passed. Criteria sharing a
- * description share one entry, which passes only if all of them did.
+ * Map each criterion description to whether it passed, or null when it was
+ * never audited. Criteria sharing a description share one entry: false if any
+ * of them broke, otherwise null if any is unknown.
  */
 export function buildCriteriaResults(
   scenario: Scenario | undefined,
   rulesBroken: string[],
-): Record<string, boolean> {
+  auditedIds?: Set<string> | null,
+): Record<string, boolean | null> {
   const broken = new Set(rulesBroken);
-  const results: Record<string, boolean> = {};
+  const results: Record<string, boolean | null> = {};
   (scenario?.criteria ?? []).forEach((criterion, i) => {
+    const passed = criterionPassed(criterionIdFor(i), broken, auditedIds);
+    const previous = results[criterion.description];
     results[criterion.description] =
-      (results[criterion.description] ?? true) &&
-      !broken.has(criterionIdFor(i));
+      previous === false || passed === false
+        ? false
+        : previous === null || passed === null
+          ? null
+          : true;
   });
   return results;
 }
@@ -154,7 +169,8 @@ export function buildCriteriaResults(
 /**
  * Per-criterion audit trail for scoring and reporting.
  *
- * Unaudited criteria carry an explicit false flag and empty evidence.
+ * Unaudited criteria carry an explicit false flag, a null pass and empty
+ * evidence.
  */
 export function buildCriteriaMeta(
   scenario: Scenario | undefined,
@@ -169,7 +185,7 @@ export function buildCriteriaMeta(
       id,
       description: criterion.description,
       type: criterion.type,
-      passed: !broken.has(id),
+      passed: criterionPassed(id, broken, auditedIds ?? new Set()),
       audited: auditedIds?.has(id) ?? false,
       evidence: evidence?.[id] ?? "",
     };

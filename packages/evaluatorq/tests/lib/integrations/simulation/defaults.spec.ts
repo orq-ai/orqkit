@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { resolveRouterBaseUrl } from "../../../../src/lib/integrations/simulation/defaults.js";
+import {
+  DEFAULT_SIMULATION_MODEL,
+  resolveSimulationModel,
+} from "../../../../src/lib/integrations/simulation/defaults.js";
+import { resolveRouterBaseUrl } from "../../../../src/lib/orq-host.js";
 
 describe("resolveRouterBaseUrl", () => {
   const original = {
@@ -65,10 +69,8 @@ describe("resolveRouterBaseUrl", () => {
 });
 
 test("a fresh process warns once specifically when both base variables are set", () => {
-  const module = new URL(
-    "../../../../src/lib/integrations/simulation/defaults.ts",
-    import.meta.url,
-  ).href;
+  const module = new URL("../../../../src/lib/orq-host.ts", import.meta.url)
+    .href;
   const result = Bun.spawnSync(
     [
       process.execPath,
@@ -91,4 +93,22 @@ test("a fresh process warns once specifically when both base variables are set",
     stderr.split("ROUTER_BASE_URL is ignored because ORQ_BASE_URL is also set")
       .length - 1,
   ).toBe(1);
+});
+
+describe("resolveSimulationModel", () => {
+  const original = process.env.EVALUATORQ_FAST_MODEL;
+  afterEach(() => {
+    if (original === undefined) delete process.env.EVALUATORQ_FAST_MODEL;
+    else process.env.EVALUATORQ_FAST_MODEL = original;
+  });
+
+  test("defaults to the shared simulation model", () => {
+    delete process.env.EVALUATORQ_FAST_MODEL;
+    expect(resolveSimulationModel()).toBe(DEFAULT_SIMULATION_MODEL);
+  });
+
+  test("EVALUATORQ_FAST_MODEL overrides it", () => {
+    process.env.EVALUATORQ_FAST_MODEL = "anthropic/claude-haiku-5-5";
+    expect(resolveSimulationModel()).toBe("anthropic/claude-haiku-5-5");
+  });
 });

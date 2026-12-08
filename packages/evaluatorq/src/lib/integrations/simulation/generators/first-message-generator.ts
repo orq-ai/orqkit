@@ -8,14 +8,8 @@ import OpenAI from "openai";
 
 import { isRetryableStatus } from "../agents/base.js";
 import { createRouterClient } from "../client.js";
-import { DEFAULT_SIMULATION_MODEL } from "../defaults.js";
-import {
-  getTraceContextHeaders,
-  recordLLMInput,
-  recordLLMResponse,
-  withLLMSpan,
-  withSimulationSpan,
-} from "../tracing.js";
+import { resolveLLMMaxTokens, resolveSimulationModel } from "../defaults.js";
+import { withSimulationSpan, withTracedLLMCall } from "../tracing.js";
 import type { Persona, Scenario, TokenUsage } from "../types.js";
 import {
   buildPersonaSystemPrompt,
@@ -25,8 +19,6 @@ import { SimulationGenerationError } from "./structured-call.js";
 
 // Temperature setting for message generation
 const TEMPERATURE_FIRST_MESSAGE = 0.8;
-
-const MAX_OUTPUT_TOKENS = 500;
 
 const TIMEOUT_MS = 60_000;
 
@@ -121,7 +113,7 @@ export class FirstMessageGenerator {
   private client: OpenAI;
 
   constructor(config?: FirstMessageGeneratorConfig) {
-    this.model = config?.model ?? DEFAULT_SIMULATION_MODEL;
+    this.model = config?.model ?? resolveSimulationModel();
     this.client = config?.client ?? createRouterClient(config?.apiKey);
   }
 
@@ -166,35 +158,27 @@ Keep it natural - this is how they would actually open a conversation.`;
             { role: "user", content: userPrompt },
           ];
 
+        const maxTokens = resolveLLMMaxTokens();
         for (let attempt = 1; attempt <= CONTENT_ATTEMPTS; attempt++) {
-          const response = await withLLMSpan(
+          const response = await withTracedLLMCall(
             {
               model: this.model,
               temperature: TEMPERATURE_FIRST_MESSAGE,
-              maxTokens: MAX_OUTPUT_TOKENS,
+              maxTokens,
               purpose: "first_message",
             },
-            async (llmSpan) => {
-              recordLLMInput(
-                llmSpan,
-                llmMessages.map((m) => ({
-                  role: m.role,
-                  content: typeof m.content === "string" ? m.content : "",
-                })),
-              );
-
-              const traceHeaders = await getTraceContextHeaders();
+            llmMessages,
+            async ({ headers, record }) => {
               const res = await this.client.chat.completions.create(
                 {
                   model: this.model,
                   messages: llmMessages,
                   temperature: TEMPERATURE_FIRST_MESSAGE,
-                  max_tokens: MAX_OUTPUT_TOKENS,
+                  max_tokens: maxTokens,
                 },
-                { headers: traceHeaders, timeout: TIMEOUT_MS },
+                { headers, timeout: TIMEOUT_MS },
               );
-
-              recordLLMResponse(llmSpan, res);
+              record(res);
               return res;
             },
           );
@@ -208,7 +192,7 @@ Keep it natural - this is how they would actually open a conversation.`;
           if (choice?.finish_reason === "length") {
             // The same limit would truncate again, so this is not retried.
             throw new SimulationGenerationError(
-              `FirstMessageGenerator: response truncated at max_tokens=${MAX_OUTPUT_TOKENS}`,
+              `FirstMessageGenerator: response truncated at max_tokens=${maxTokens}`,
             );
           }
 

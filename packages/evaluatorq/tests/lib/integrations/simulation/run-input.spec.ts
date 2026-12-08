@@ -19,7 +19,14 @@ const persona = {
 const scenario = { name: "Refund", goal: "Get a refund", criteria: [] };
 
 const firstMessages = (generate: () => Promise<string>) => () =>
-  ({ generate }) as unknown as FirstMessageGenerator;
+  ({
+    generate,
+    getUsage: () => ({
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      total_tokens: 0,
+    }),
+  }) as unknown as FirstMessageGenerator;
 
 function runner(targetCallback: () => Promise<string> = async () => "reply") {
   const { client } = makeFakeClient({ judge: () => finishTurn([]) });
@@ -100,5 +107,42 @@ describe("runSimulationInput row timeout", () => {
     );
 
     expect(result.terminated_by).toBe("judge");
+  });
+});
+
+describe("runSimulationInput token usage", () => {
+  test("first message tokens count toward the row", async () => {
+    const result = await runSimulationInput(
+      { persona, scenario },
+      runner(),
+      1,
+      () =>
+        ({
+          generate: async () => "hello",
+          getUsage: () => ({
+            prompt_tokens: 7,
+            completion_tokens: 3,
+            total_tokens: 10,
+          }),
+        }) as unknown as FirstMessageGenerator,
+      5_000,
+    );
+
+    const baseline = await runSimulationInput(
+      { persona, scenario, firstMessage: "hello" },
+      runner(),
+      1,
+      () => {
+        throw new Error("not called");
+      },
+      5_000,
+    );
+
+    expect(result.token_usage.prompt_tokens).toBe(
+      baseline.token_usage.prompt_tokens + 7,
+    );
+    expect(result.token_usage.total_tokens).toBe(
+      baseline.token_usage.total_tokens + 10,
+    );
   });
 });

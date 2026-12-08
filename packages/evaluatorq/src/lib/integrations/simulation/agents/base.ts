@@ -8,15 +8,10 @@
 import OpenAI from "openai";
 
 import { createRouterClient } from "../client.js";
-import { DEFAULT_SIMULATION_MODEL, resolveLLMMaxTokens } from "../defaults.js";
-import {
-  getTraceContextHeaders,
-  recordLLMInput,
-  recordLLMResponse,
-  withLLMSpan,
-} from "../tracing.js";
+import { resolveLLMMaxTokens, resolveSimulationModel } from "../defaults.js";
+import { withTracedLLMCall } from "../tracing.js";
 import type { ChatMessage, TokenUsage } from "../types.js";
-import { isSchemaRejection } from "../utils/strict-schema.js";
+import { sendStrictThenLoose } from "../utils/strict-schema.js";
 
 // Retry configuration
 const MAX_RETRY_ATTEMPTS = 5;
@@ -36,7 +31,7 @@ export interface LLMResult {
  * Configuration options for constructing an agent.
  */
 export interface AgentConfig {
-  /** Model identifier (default: DEFAULT_SIMULATION_MODEL). */
+  /** Model identifier (default: EVALUATORQ_FAST_MODEL, then DEFAULT_SIMULATION_MODEL). */
   model?: string;
   /** Pre-existing OpenAI client to reuse. The agent will NOT close an injected client. */
   client?: OpenAI;
@@ -85,15 +80,13 @@ async function createViaResponses(
       requestOptions,
     );
 
-  const response = await send(tools).catch((err: unknown) => {
-    if (!tools || !isSchemaRejection(err)) {
-      throw err;
-    }
-    console.warn(
-      `Model ${params.model} rejected strict tools, retrying without strict: ${(err as Error).message}`,
-    );
-    return send(tools.map((tool) => ({ ...tool, strict: false })));
-  });
+  const response = tools
+    ? await sendStrictThenLoose(`Model ${params.model}`, (strict) =>
+        send(
+          strict ? tools : tools.map((tool) => ({ ...tool, strict: false })),
+        ),
+      )
+    : await send(undefined);
 
   // These arrive as a 200, so the status check is what stops a partial output
   // from being read as the judge's decision.
@@ -174,7 +167,7 @@ export abstract class BaseAgent {
   private usage: TokenUsage;
 
   constructor(config?: AgentConfig) {
-    this.model = config?.model ?? DEFAULT_SIMULATION_MODEL;
+    this.model = config?.model ?? resolveSimulationModel();
 
     this.client = config?.client ?? createRouterClient(config?.apiKey);
     this.clientOwned = !config?.client;
@@ -292,37 +285,23 @@ export abstract class BaseAgent {
     const maxTokens = options?.maxTokens ?? resolveLLMMaxTokens();
     const timeoutS = options?.timeout ?? DEFAULT_TIMEOUT_S;
 
-    return withLLMSpan(
+    const fullMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+      { role: "system" as const, content: this.systemPrompt },
+      ...messages.map((m) => ({
+        role: m.role as "user" | "assistant" | "system",
+        content: m.content,
+      })),
+    ];
+
+    return withTracedLLMCall(
       {
         model: this.model,
         temperature,
         maxTokens,
         purpose: options?.llmPurpose,
       },
-      async (span) => {
-        const fullMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] =
-          [
-            { role: "system" as const, content: this.systemPrompt },
-            ...messages.map((m) => ({
-              role: m.role as "user" | "assistant" | "system",
-              content: m.content,
-            })),
-          ];
-
-        // Record input messages on the span for platform UI display
-        recordLLMInput(
-          span,
-          fullMessages.map((m) => ({
-            role: String(m.role),
-            content: typeof m.content === "string" ? m.content : "",
-          })),
-        );
-
-        // Inject W3C trace context so the router links its spans to the
-        // current simulation trace. The active span and trace context don't
-        // change across retries, so compute the headers once.
-        const traceHeaders = await getTraceContextHeaders();
-
+      fullMessages,
+      async ({ headers: traceHeaders, record }) => {
         let lastError: unknown;
 
         for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
@@ -373,8 +352,7 @@ export abstract class BaseAgent {
 
               const message = choice.message;
 
-              // Record LLM response on the span (token usage, finish reason, etc.)
-              recordLLMResponse(span, response);
+              record(response);
 
               // Accumulate token usage
               if (response.usage) {

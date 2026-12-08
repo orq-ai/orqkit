@@ -1,4 +1,4 @@
-import { configuredOrqHost } from "../../../orq-host.js";
+import { resolveOrqHost } from "../../../orq-host.js";
 
 /**
  * evaluatorq integration for agent simulation.
@@ -13,8 +13,9 @@ import { evaluatorq } from "../../../evaluatorq.js";
 import { flushTracing, initTracingIfNeeded } from "../../../tracing/setup.js";
 import type { DataPoint, Evaluator, Job, Output } from "../../../types.js";
 import { fromOrqAgent } from "../adapters.js";
+import { createRouterClient } from "../client.js";
 import { toOpenResponses } from "../convert.js";
-import { DEFAULT_SIMULATION_MODEL } from "../defaults.js";
+import { resolveSimulationModel } from "../defaults.js";
 import {
   failureReason,
   getEvaluator,
@@ -84,8 +85,7 @@ export interface SimulateParams {
 export async function simulate(
   params: SimulateParams,
 ): Promise<SimulationResult[]> {
-  if (params.uploadResults !== false && process.env.ORQ_API_KEY)
-    configuredOrqHost();
+  const orqHost = uploadHost(params.uploadResults);
   // Initialize OTel tracing (no-op if already initialized or not configured)
   await initTracingIfNeeded();
 
@@ -97,7 +97,7 @@ export async function simulate(
         "orq.simulation.max_turns": params.maxTurns ?? 10,
         "orq.simulation.parallelism": params.parallelism ?? 5,
       },
-      (pipelineSpan) => _simulateCore(params, pipelineSpan),
+      (pipelineSpan) => _simulateCore(params, pipelineSpan, orqHost),
     );
   } finally {
     // Flush pending spans to ensure they're exported before the process exits
@@ -109,9 +109,16 @@ export async function simulate(
 // Core simulation logic (shared by simulate and generateAndSimulate)
 // ---------------------------------------------------------------------------
 
+function uploadHost(uploadResults: boolean | undefined): string | undefined {
+  return uploadResults !== false && process.env.ORQ_API_KEY
+    ? resolveOrqHost({ legacyRouter: true })
+    : undefined;
+}
+
 async function _simulateCore(
   params: SimulateParams,
   pipelineSpan: import("@opentelemetry/api").Span | undefined,
+  orqHost: string | undefined,
 ): Promise<SimulationResult[]> {
   const {
     evaluationName,
@@ -121,7 +128,7 @@ async function _simulateCore(
     personas,
     scenarios,
     maxTurns = 10,
-    model = DEFAULT_SIMULATION_MODEL,
+    model = resolveSimulationModel(),
     evaluators: evaluatorNames,
     parallelism = 5,
     uploadResults = true,
@@ -142,7 +149,7 @@ async function _simulateCore(
   }));
 
   let inputs: SimulationInput[];
-  let firstMessages: FirstMessageGenerator | undefined;
+  let firstMessageClient: OpenAI | undefined;
 
   if (datapoints) {
     inputs = datapoints.map((datapoint) => ({ datapoint }));
@@ -157,7 +164,7 @@ async function _simulateCore(
         "'personas' and 'scenarios' arrays must both be non-empty",
       );
     }
-    firstMessages = new FirstMessageGenerator({ model, client });
+    firstMessageClient = client ?? createRouterClient();
     inputs = personas.flatMap((persona) =>
       scenarios.map((scenario) => ({ persona, scenario })),
     );
@@ -206,7 +213,7 @@ async function _simulateCore(
       data.inputs as unknown as SimulationInput,
       runner,
       maxTurns,
-      () => firstMessages as FirstMessageGenerator,
+      () => new FirstMessageGenerator({ model, client: firstMessageClient }),
       timeoutPerSimulation,
     );
     if (evaluationName) result.metadata.evaluation_name = evaluationName;
@@ -237,6 +244,11 @@ async function _simulateCore(
     },
   }));
 
+  if (orqHost) {
+    console.log(
+      `Uploading simulation transcripts to ${orqHost} as experiment "${evaluationName}". Pass uploadResults: false to keep them local.`,
+    );
+  }
   try {
     await evaluatorq(evaluationName, {
       data: rows,
@@ -247,6 +259,7 @@ async function _simulateCore(
       description,
       path,
       sendResults: uploadResults,
+      baseUrl: orqHost,
       manageTracing: false,
     });
   } finally {
@@ -320,8 +333,7 @@ export interface GenerateAndSimulateParams {
 export async function generateAndSimulate(
   params: GenerateAndSimulateParams,
 ): Promise<SimulationResult[]> {
-  if (params.uploadResults !== false && process.env.ORQ_API_KEY)
-    configuredOrqHost();
+  const orqHost = uploadHost(params.uploadResults);
   // Initialize tracing early so generation spans are captured
   await initTracingIfNeeded();
 
@@ -333,7 +345,7 @@ export async function generateAndSimulate(
     numPersonas = 5,
     numScenarios = 5,
     maxTurns = 10,
-    model = DEFAULT_SIMULATION_MODEL,
+    model = resolveSimulationModel(),
     evaluators,
     parallelism = 5,
     uploadResults,
@@ -395,6 +407,7 @@ export async function generateAndSimulate(
             client,
           },
           pipelineSpan,
+          orqHost,
         );
       },
     );
