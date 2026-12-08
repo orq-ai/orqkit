@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { isRecord as record } from "../common/records.js";
 import { codepointCompare, pythonCasefold } from "../common/sanitize.js";
 import { resolveOrqHost } from "../orq-host.js";
 
@@ -29,8 +30,6 @@ export interface OAuthScopes {
   error: string | null;
 }
 type Row = Record<string, unknown>;
-const record = (v: unknown): v is Row =>
-  v != null && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === "string" && Boolean(v);
 const emptyScope = (error: string | null = null): OrqScope => ({
   workspaceKey: null,

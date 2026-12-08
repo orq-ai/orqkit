@@ -5,6 +5,7 @@ import type {
   ResponseOutputItem,
 } from "openai/resources/responses/responses";
 
+import { isPlainRecord as record } from "../common/records.js";
 import { RESPONSES_ITEM_TYPES } from "../integrations/openresponses/otel-messages.js";
 import { responsesToChat } from "./convert-chat-responses.js";
 import {
@@ -58,12 +59,6 @@ const knownTypes = new Set([
   "message",
   "compaction",
 ]);
-const record = (v: unknown): v is ResponsesItem =>
-  v !== null &&
-  typeof v === "object" &&
-  !Array.isArray(v) &&
-  (Object.getPrototypeOf(v) === Object.prototype ||
-    Object.getPrototypeOf(v) === null);
 export function itemType(item: ResponsesItem): unknown {
   return item.type == null && Object.hasOwn(item, "role")
     ? "message"

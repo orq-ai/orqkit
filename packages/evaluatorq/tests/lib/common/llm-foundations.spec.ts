@@ -466,6 +466,29 @@ describe("model roles", () => {
     expect(roleSource("fast")).toBe("default");
   });
 
+  test("using a built-in default warns once per role", () => {
+    const roles = new URL(
+      "../../../src/lib/common/model-roles.ts",
+      import.meta.url,
+    ).pathname;
+    const run = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `const { roleModel, roleSource } = await import(${JSON.stringify(roles)});
+roleSource("smart"); roleModel("smart"); roleModel("smart");`,
+      ],
+      env: {
+        PATH: process.env.PATH ?? "",
+        EVALUATORQ_DASHBOARD_SETTINGS: join(dir, "absent.json"),
+      },
+    });
+    const lines = run.stderr.toString().trim().split("\n");
+    expect(lines).toEqual([
+      "No smart model configured; using the built-in openai/gpt-6-sol. Set EVALUATORQ_SMART_MODEL or pass a model to choose one.",
+    ]);
+  });
+
   test("precedence walks flag, legacy env, task setting, env, role setting", () => {
     writeSettings({
       schema_version: 1,

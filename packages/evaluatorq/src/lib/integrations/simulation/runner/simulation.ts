@@ -20,7 +20,7 @@ import { sumStructuredUsage } from "../../../common/structured-output.js";
 import {
   callTargetWithRetry,
   closeTarget,
-  extractStatusCode,
+  isAuthFailure,
   type TargetCallResult,
 } from "../../../common/target-call.js";
 import {
@@ -848,8 +848,7 @@ export class SimulationRunner {
       await external(() => this.config.hooks?.onDatapointComplete?.(result));
       return result;
     } catch (e) {
-      if ([401, 403].includes(extractStatusCode(e) ?? 0))
-        this.config.onFatalError?.(e);
+      if (isAuthFailure(e)) this.config.onFatalError?.(e);
       if (params.datapoint) {
         try {
           await external(() =>
@@ -979,8 +978,7 @@ export class SimulationRunner {
             maxTargetRetries: this.config.maxTargetRetries ?? 2,
             signal: callSignal,
             mapError: (error) => {
-              if ([401, 403].includes(extractStatusCode(error) ?? 0))
-                this.config.onFatalError?.(error);
+              if (isAuthFailure(error)) this.config.onFatalError?.(error);
               return {
                 code: "target_error",
                 message: error instanceof Error ? error.message : String(error),

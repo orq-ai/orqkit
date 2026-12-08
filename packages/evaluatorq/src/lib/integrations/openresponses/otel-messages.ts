@@ -5,6 +5,7 @@ import {
   toolResultToText,
   UNKNOWN_ARGUMENTS,
 } from "../../common/messages.js";
+import { isRecord } from "../../common/records.js";
 import {
   failurePayload,
   isToolRecord,
@@ -38,10 +39,6 @@ export const RESPONSES_ITEM_TYPES: ReadonlySet<string> = new Set([
   "mcp_call",
   "reasoning",
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isSet(value: unknown): boolean {
   if (Array.isArray(value)) {

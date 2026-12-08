@@ -7,6 +7,7 @@ import type { Orq } from "@orq-ai/node";
 
 import { resolveOrqHost } from "../orq-host.js";
 import { envRaw } from "./env-config.js";
+import { isRecord } from "./records.js";
 
 const INSTALL_HINT =
   "The @orq-ai/node package is not installed. Install it with: npm install @orq-ai/node (or: bun add @orq-ai/node)";
@@ -39,9 +40,6 @@ export interface OrqProfile {
   server: string | null;
   active: boolean;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 async function storedProfileKeys(path: string): Promise<Map<string, string>> {
   const keys = new Map<string, string>();

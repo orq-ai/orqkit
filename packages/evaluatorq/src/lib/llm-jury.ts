@@ -42,11 +42,7 @@ import {
   extractTemplatePaths,
   resolveTemplatePath,
 } from "./common/template-engine.js";
-import {
-  DEFAULT_SMART_MODEL,
-  type JuryResult,
-  LLMCallConfig,
-} from "./contracts.js";
+import { type JuryResult, LLMCallConfig } from "./contracts.js";
 import { getPreset } from "./jury-presets.js";
 import {
   type PairwiseComparison,
@@ -63,7 +59,6 @@ import type {
   ScorerParameter,
 } from "./types.js";
 
-export const DEFAULT_JUDGE_MODEL = DEFAULT_SMART_MODEL;
 export const DEFAULT_JURY_MAX_TOKENS = 8000;
 export const PAIRWISE_LABELS = ["A", "B", "tie"];
 export const PAIRWISE_CLASSIFY_CRITERIA = {

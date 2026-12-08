@@ -19,7 +19,7 @@ import {
   startManifest,
 } from "../../../common/run-manifest.js";
 import { sumStructuredUsage } from "../../../common/structured-output.js";
-import { extractStatusCode } from "../../../common/target-call.js";
+import { isAuthFailure } from "../../../common/target-call.js";
 import {
   buildThreadId,
   conversationThread,
@@ -469,7 +469,7 @@ async function _simulateCore(
         ),
       );
     } catch (error) {
-      if ([401, 403].includes(extractStatusCode(error) ?? 0)) {
+      if (isAuthFailure(error)) {
         fatalError ??= error;
         abort.abort(error);
       }

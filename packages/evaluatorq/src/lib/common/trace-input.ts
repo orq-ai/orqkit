@@ -14,6 +14,7 @@ import {
 } from "../trace.js";
 import { envRaw } from "./env-config.js";
 import { contentPartText } from "./messages.js";
+import { isRecord } from "./records.js";
 import { withRetry } from "./retry.js";
 import { pythonStrip } from "./sanitize.js";
 
@@ -55,10 +56,6 @@ const MESSAGE_KEYS = [
 // `orq.evaluatorq_run_id`, stamped on the root span of every evaluatorq run.
 const EVALUATOR_ATTRIBUTE_PREFIXES = ["orq.evaluator.", "gen_ai.evaluation."];
 const EVALUATOR_ATTRIBUTES = new Set(["orq.evaluator", "gen_ai.evaluation"]);
-
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function mapping(value: unknown): JsonRecord {
   return isRecord(value) ? value : {};

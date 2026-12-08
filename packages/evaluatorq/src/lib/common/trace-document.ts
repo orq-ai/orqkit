@@ -35,12 +35,11 @@ import {
 } from "../signals/models.js";
 import { TRUNCATED_EXTRA_KEY } from "../signals/preconditions.js";
 import type { DataPoint } from "../types.js";
+import { isRecord as record } from "./records.js";
 import { pythonCasefold, pythonString, pythonStrip } from "./sanitize.js";
 
 type Row = Record<string, unknown>;
 const PREFIX = "evaluatorq.insights.";
-const record = (value: unknown): value is Row =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 const mapping = (value: unknown): Row => (record(value) ? value : {});
 const truth = (value: unknown): boolean =>
   value != null &&

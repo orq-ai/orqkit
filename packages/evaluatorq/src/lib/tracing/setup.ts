@@ -55,7 +55,7 @@ export function isTracingEnabled(): boolean {
  *
  * Priority:
  * 1. OTEL_EXPORTER_OTLP_ENDPOINT - explicit endpoint override
- * 2. ORQ_BASE_URL or ROUTER_BASE_URL - derive API endpoint from the host (e.g., my.orq.ai -> api.orq.ai)
+ * 2. The Orq host (ORQ_BASE_URL, or the deprecated ROUTER_BASE_URL) - derive the API endpoint (e.g., my.orq.ai -> api.orq.ai)
  * 3. Default to production api.orq.ai when only ORQ_API_KEY is set
  */
 export function getOtlpEndpoint(): string | undefined {
@@ -178,17 +178,10 @@ export async function initTracingIfNeeded(): Promise<boolean> {
     if (process.env.ORQ_DEBUG) {
       const source = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
         ? "OTEL_EXPORTER_OTLP_ENDPOINT"
-        : process.env.ORQ_BASE_URL || process.env.ROUTER_BASE_URL
-          ? "ORQ_BASE_URL or ROUTER_BASE_URL (derived)"
-          : "default (ORQ_API_KEY)";
+        : "derived from the Orq host";
       console.error(`[evaluatorq] OTEL tracing enabled`);
       console.error(`[evaluatorq] OTEL endpoint: ${tracesEndpoint}`);
       console.error(`[evaluatorq] OTEL endpoint source: ${source}`);
-      if (headers.Authorization) {
-        console.error(
-          `[evaluatorq] Authorization: Bearer ***${apiKey?.slice(-8) || ""}`,
-        );
-      }
     }
 
     const traceExporter = new OTLPTraceExporter({

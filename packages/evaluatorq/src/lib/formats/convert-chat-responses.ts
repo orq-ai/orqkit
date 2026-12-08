@@ -1,3 +1,4 @@
+import { isRecord as record } from "../common/records.js";
 import {
   type ContentPart,
   ContentPartSchema,
@@ -27,8 +28,6 @@ const textTypes = new Set([
 ]);
 const contentTypes = new Set([...textTypes, "input_image", "input_file"]),
   roles = new Set(["user", "assistant", "system", "developer", "tool"]);
-const record = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 const pyType = (v: unknown) =>
   v === null
     ? "NoneType"
