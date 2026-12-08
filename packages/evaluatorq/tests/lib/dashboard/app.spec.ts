@@ -55,6 +55,15 @@ describe("kind sniffing routes each report to its renderer", () => {
   });
 });
 
+it("rebuilds the report index when a run is added", async () => {
+  const added = join(dir, "runs", "redteam_added.json");
+  expect((await get(`/r/${reportId(added)}`)).status).toBe(404);
+  cpSync(join(dir, "runs", "redteam_valid.json"), added);
+  expect((await get(`/r/${reportId(added)}`)).status).toBe(200);
+  rmSync(added);
+  expect((await get(`/r/${reportId(added)}`)).status).toBe(404);
+});
+
 describe("malformed and partially valid JSON", () => {
   it("skips unparseable files and flags the broken one on the index", async () => {
     const r = await get("/");

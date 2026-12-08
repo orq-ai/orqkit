@@ -86,16 +86,6 @@ export async function loadSurface(
   }
 }
 
-export async function loadSurfaceStrict(
-  path: string,
-): Promise<[ReportSurface | null, ReportData]> {
-  const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-  if (!isReportObject(parsed)) {
-    throw new Error(`${path}: report is not a JSON object`);
-  }
-  return [sniffKind(parsed), parsed];
-}
-
 const stringOr = (...values: unknown[]): string | null => {
   for (const value of values) {
     if (typeof value === "string" && value) {

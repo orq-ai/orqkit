@@ -17,7 +17,6 @@ import {
   cardFromManifest,
   fingerprint,
   loadSurface,
-  loadSurfaceStrict,
   manifestCardId,
   reportId,
   scan,
@@ -113,15 +112,6 @@ describe("loadSurface", () => {
       const [surface, data] = await loadSurface(path);
       expect(surface).toBeNull();
       expect(data).toEqual({});
-    }
-  });
-
-  it("strict variant raises on corrupt and non-object JSON", async () => {
-    const dir = await tempDir("dash-strict-");
-    for (const content of ["{not json", "[1,2]", "42"]) {
-      const path = join(dir, "f.json");
-      await writeFile(path, content, "utf8");
-      expect(loadSurfaceStrict(path)).rejects.toThrow();
     }
   });
 });
