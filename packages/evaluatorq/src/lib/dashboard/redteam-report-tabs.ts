@@ -1,4 +1,3 @@
-import { orqBaseUrl } from "../common/llm-client.js";
 import { redteamBrief } from "../common/reports/brief.js";
 import {
   esc,
@@ -9,6 +8,7 @@ import {
 } from "../common/reports/html-helpers.js";
 import { pyFixed } from "../common/reports/number-format.js";
 import { pythonStrip } from "../common/sanitize.js";
+import { resolveOrqHost } from "../orq-host.js";
 import { REPORT_TAB_RENDERERS } from "../redteam/reports/html-sections.js";
 import type {
   RedTeamReport,
@@ -456,7 +456,7 @@ export async function redteamAgentCard(
   let [baseUrl] = parseExperimentUrl(experimentUrl);
   if (!baseUrl) {
     try {
-      baseUrl = orqBaseUrl();
+      baseUrl = resolveOrqHost();
     } catch (error) {
       console.warn(
         `Orq Studio link unavailable: ${error instanceof Error ? error.message : String(error)}`,

@@ -3,6 +3,7 @@ import {
   MediaContent,
   matchToolResults,
 } from "./messages.js";
+import { isRecord, sortKeys } from "./records.js";
 import { scrubKnownSecrets } from "./redact.js";
 
 export const CHARS_PER_ESTIMATED_TOKEN = 4;
@@ -84,29 +85,6 @@ function charSlice(text: string, start: number, end?: number): string {
 
 const isText = (value: unknown): value is ModelText =>
   typeof value === "string" || value instanceof String;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null &&
-  typeof value === "object" &&
-  !Array.isArray(value) &&
-  !(value instanceof String);
-
-function sortKeys(value: unknown): unknown {
-  if (value instanceof String) {
-    return String(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map(sortKeys);
-  }
-  if (isRecord(value)) {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, sortKeys(value[key])]),
-    );
-  }
-  return value;
-}
 
 const sortedJson = (value: unknown): string =>
   JSON.stringify(sortKeys(value)) ?? "null";

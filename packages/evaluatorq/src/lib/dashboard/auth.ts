@@ -10,10 +10,10 @@ import { resolveLlmClient } from "../common/llm-client.js";
 import {
   listOrqProfiles,
   type OrqProfile,
-  orqServerUrl,
   resolveOrqClient,
 } from "../common/orq-client.js";
 import { pythonJson } from "../formats/json.js";
+import { resolveOrqHost } from "../orq-host.js";
 import {
   type DashboardSettings,
   effectiveDashboardSettings,
@@ -61,7 +61,7 @@ export async function resolveDashboardAuth(
     return new DashboardAuth(
       method,
       envText("ORQ_API_KEY") ?? null,
-      orqServerUrl(),
+      resolveOrqHost(),
     );
   if (method === "cli_profile") {
     const name = settings.orqProfile;
@@ -280,9 +280,10 @@ const REJECTION_MARKERS = [
   "orq auth login",
 ];
 
-// Mirrors Python's httpx.HTTPError/APIError. A bare timeout of the probe
-// itself is unexpected there (asyncio.wait_for), so it reports "error" here too.
+// Mirrors Python's httpx.HTTPError/APIError. Python reports a timeout of the probe
+// itself as "error"; here it is "unavailable", the common transient case.
 const PROVIDER_ERROR_NAMES = new Set([
+  "TimeoutError",
   "APIError",
   "SDKError",
   "HTTPClientError",

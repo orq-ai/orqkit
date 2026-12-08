@@ -9,6 +9,8 @@ import {
   scan,
 } from "../common/dashboard/library.js";
 import { exactSum } from "../common/jury.js";
+import { LruCache } from "../common/lru.js";
+import { isRecord } from "../common/records.js";
 import { pyRound } from "../common/reports/number-format.js";
 import { SEVERITY_ORDER } from "../common/reports/palette.js";
 import { isErroredResult } from "../integrations/simulation/metrics.js";
@@ -23,9 +25,6 @@ type JsonObject = Record<string, unknown>;
 
 const isNone = (value: unknown): boolean =>
   value === null || value === undefined;
-
-const isRecord = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function asFloat(value: unknown, def = 0): number {
   if (typeof value === "number") {
@@ -145,7 +144,7 @@ export function zeroEvaluatedAttacks(summary: JsonObject): boolean {
 // Report data access
 // ---------------------------------------------------------------------------
 
-const jsonCache = new Map<string, JsonObject>();
+const jsonCache = new LruCache<string, JsonObject>(64);
 
 async function readJsonCached(path: string): Promise<JsonObject | null> {
   try {
@@ -1127,7 +1126,9 @@ export interface SimRunStats {
   target: [string, string];
 }
 
-const simRunStatsCache = new Map<string, Promise<SimRunStats | null>>();
+const simRunStatsCache = new LruCache<string, Promise<SimRunStats | null>>(
+  4096,
+);
 
 export function simRunStats(
   pathStr: string,
@@ -1227,7 +1228,7 @@ async function cachedStats<T>(
   }
 }
 
-const simAggregateCache = new Map<string, SimOverview>();
+const simAggregateCache = new LruCache<string, SimOverview>(4);
 
 export async function simOverview(
   roots: string[],
@@ -1495,7 +1496,10 @@ export interface RedTeamRunStats {
   targets: Array<[string, string]>;
 }
 
-const redteamRunStatsCache = new Map<string, Promise<RedTeamRunStats | null>>();
+const redteamRunStatsCache = new LruCache<
+  string,
+  Promise<RedTeamRunStats | null>
+>(4096);
 
 export function redteamRunStats(
   pathStr: string,
@@ -1563,7 +1567,7 @@ async function computeRedteamRunStats(
   };
 }
 
-const redteamAggregateCache = new Map<string, RedTeamOverview>();
+const redteamAggregateCache = new LruCache<string, RedTeamOverview>(4);
 
 export async function redteamOverview(
   roots: string[],

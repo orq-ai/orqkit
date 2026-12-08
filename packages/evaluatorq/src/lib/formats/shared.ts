@@ -1,4 +1,5 @@
 import { contentPartText } from "../common/messages.js";
+import { isPlainRecord as record } from "../common/records.js";
 import {
   type AtifContentPart,
   type AtifFinalMetrics,
@@ -9,12 +10,6 @@ import { parsePythonJson, pythonJson } from "./json.js";
 
 export const RAW_ARGUMENTS_EXTRA_KEY = "evaluatorq.raw_arguments",
   COMPACTION_EXTRA_KEY = "evaluatorq.compaction";
-const record = (value: unknown): value is Record<string, unknown> =>
-  value !== null &&
-  typeof value === "object" &&
-  !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype ||
-    Object.getPrototypeOf(value) === null);
 export function joinText(texts: Iterable<string>): string {
   return [...texts].filter(Boolean).join("\n");
 }

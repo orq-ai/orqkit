@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { resolveRouterBaseUrl } from "../../../../src/lib/integrations/simulation/defaults.js";
+import { resolveRouterBaseUrl } from "../../../../src/lib/orq-host.js";
 
 describe("resolveRouterBaseUrl", () => {
   const original = {
@@ -65,10 +65,8 @@ describe("resolveRouterBaseUrl", () => {
 });
 
 test("a fresh process warns once specifically when both base variables are set", () => {
-  const module = new URL(
-    "../../../../src/lib/integrations/simulation/defaults.ts",
-    import.meta.url,
-  ).href;
+  const module = new URL("../../../../src/lib/orq-host.ts", import.meta.url)
+    .href;
   const result = Bun.spawnSync(
     [
       process.execPath,

@@ -17,6 +17,7 @@ import {
   messagesToText,
   pairToolRows,
 } from "./messages.js";
+import { isRecord } from "./records.js";
 
 const MESSAGE_SHAPE_KEYS = [
   "role",
@@ -39,10 +40,6 @@ const CANONICAL_MESSAGE_KEYS = [
   "tool_call_id",
   "tool_calls",
 ];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isMessageShape(item: unknown): boolean {
   return (

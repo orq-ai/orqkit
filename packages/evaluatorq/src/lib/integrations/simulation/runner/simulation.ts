@@ -20,7 +20,7 @@ import { sumStructuredUsage } from "../../../common/structured-output.js";
 import {
   callTargetWithRetry,
   closeTarget,
-  extractStatusCode,
+  isAuthFailure,
   type TargetCallResult,
 } from "../../../common/target-call.js";
 import {
@@ -183,15 +183,6 @@ export interface RunParams {
   firstMessage?: string;
   /** Abort signal for cancellation (used by timeout). */
   signal?: AbortSignal;
-}
-
-export interface RunBatchParams {
-  datapoints: Datapoint[];
-  maxTurns?: number;
-  /** Timeout per simulation in milliseconds. Default: 300_000 (5 min). */
-  timeoutPerSimulation?: number;
-  /** Maximum concurrent simulations. Default: 10. */
-  maxConcurrency?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -448,7 +439,6 @@ export class SimulationRunner {
         : (this.config.signal ?? params.signal);
     const conversation = {};
 
-    // Resolve datapoint
     if (params.datapoint) {
       persona = params.datapoint.persona;
       scenario = params.datapoint.scenario;
@@ -468,7 +458,6 @@ export class SimulationRunner {
     const messages: ChatMessage[] = [];
     const turnMetricsList: TurnMetrics[] = [];
 
-    // Declare usage helper references : initialized inside try after agents are created
     let getTotalUsage: (() => TokenUsage) | undefined;
     let usageKnown = false;
     let targetModel: string | null = null;
@@ -518,7 +507,6 @@ export class SimulationRunner {
           "orq.simulation.model": this.model,
         },
         async (runSpan) => {
-          // Use stored system prompt if available, otherwise build from persona+scenario
           const systemPrompt =
             storedSystemPrompt ??
             buildDatapointSystemPrompt(
@@ -629,7 +617,6 @@ export class SimulationRunner {
 
           checkCancelled();
 
-          // Generate or use first message
           const firstMsg = firstMessage
             ? firstMessage
             : await withSimulationSpan(
@@ -678,7 +665,6 @@ export class SimulationRunner {
                   );
                   messages.push({ role: "user", content: userResponse });
                 }
-                // 1. Target agent responds
                 const targetMessages = messages.map((m) => ({ ...m }));
                 const targetCall = await withSimulationSpan(
                   "orq.simulation.target_call",
@@ -741,7 +727,6 @@ export class SimulationRunner {
 
                 checkCancelled();
 
-                // 2. Judge evaluates
                 const judgment = await withSimulationSpan(
                   "orq.simulation.judge_evaluation",
                   undefined,
@@ -790,7 +775,6 @@ export class SimulationRunner {
               },
             );
 
-            // Check if judge terminated after the turn span completes
             if (lastJudgment?.should_terminate) {
               const finalUsage = getTotalUsage();
               recordTokenUsage(runSpan, {
@@ -831,7 +815,6 @@ export class SimulationRunner {
             }
           }
 
-          // Max turns reached
           const finalUsage = getTotalUsage();
           recordTokenUsage(runSpan, {
             promptTokens: finalUsage.prompt_tokens,
@@ -865,8 +848,7 @@ export class SimulationRunner {
       await external(() => this.config.hooks?.onDatapointComplete?.(result));
       return result;
     } catch (e) {
-      if ([401, 403].includes(extractStatusCode(e) ?? 0))
-        this.config.onFatalError?.(e);
+      if (isAuthFailure(e)) this.config.onFatalError?.(e);
       if (params.datapoint) {
         try {
           await external(() =>
@@ -947,68 +929,6 @@ export class SimulationRunner {
     }
   }
 
-  /** Run simulations for multiple datapoints concurrently. */
-  async runBatch(params: RunBatchParams): Promise<SimulationResult[]> {
-    const { datapoints, maxTurns } = params;
-    const timeoutMs = params.timeoutPerSimulation ?? 300_000;
-    const maxConcurrency = params.maxConcurrency ?? 10;
-    if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1)
-      throw new RangeError("maxConcurrency must be >= 1");
-
-    let active = 0;
-    const queue: Array<() => void> = [];
-
-    const acquireSemaphore = (): Promise<void> => {
-      if (active < maxConcurrency) {
-        active++;
-        return Promise.resolve();
-      }
-      return new Promise<void>((resolve) => {
-        queue.push(resolve);
-      });
-    };
-
-    const releaseSemaphore = (): void => {
-      const next = queue.shift();
-      if (next) {
-        next();
-      } else {
-        active--;
-      }
-    };
-
-    const runSingle = async (
-      datapoint: Datapoint,
-    ): Promise<SimulationResult> => {
-      await acquireSemaphore();
-      try {
-        return await this.runWithTimeout(datapoint, maxTurns, timeoutMs);
-      } finally {
-        releaseSemaphore();
-      }
-    };
-
-    const settled = await Promise.allSettled(
-      datapoints.map((dp) => runSingle(dp)),
-    );
-
-    return settled.map((result, i) => {
-      if (result.status === "fulfilled") {
-        return result.value;
-      }
-      const errorMsg =
-        result.reason instanceof Error
-          ? result.reason.message
-          : String(result.reason);
-      const reason = `${result.reason?.constructor?.name ?? "Error"}: ${errorMsg}`;
-      return errorResult(
-        reason,
-        datapoints[i]?.persona,
-        datapoints[i]?.scenario,
-      );
-    });
-  }
-
   /** Close and cleanup shared HTTP client. */
   async close(): Promise<void> {
     if (this.sharedClient) {
@@ -1058,8 +978,7 @@ export class SimulationRunner {
             maxTargetRetries: this.config.maxTargetRetries ?? 2,
             signal: callSignal,
             mapError: (error) => {
-              if ([401, 403].includes(extractStatusCode(error) ?? 0))
-                this.config.onFatalError?.(error);
+              if (isAuthFailure(error)) this.config.onFatalError?.(error);
               return {
                 code: "target_error",
                 message: error instanceof Error ? error.message : String(error),
