@@ -2,7 +2,7 @@ import { envRaw } from "../../common/env-config.js";
 import { setupOrqClient } from "../../common/fetch-data.js";
 import { getField } from "../../common/fields.js";
 import { extractStatusCode } from "../../common/target-call.js";
-import { resolveOrqHost } from "./defaults.js";
+import { resolveOrqHost } from "../../orq-host.js";
 import type { AgentInfoSnapshot } from "./run-store.js";
 
 const text = (value: unknown): string | null =>
@@ -24,7 +24,9 @@ export function agentInfoFromResponse(
   agentKey: string,
   options: { baseUrl?: string; workspaceKey?: string | null } = {},
 ): AgentInfoSnapshot {
-  const baseUrl = (options.baseUrl ?? resolveOrqHost()).replace(/\/+$/, "");
+  const baseUrl = (
+    options.baseUrl ?? resolveOrqHost({ legacyRouter: true })
+  ).replace(/\/+$/, "");
   const workspace = options.workspaceKey ?? envRaw("ORQ_WORKSPACE");
   const workspaceKey =
     workspace &&

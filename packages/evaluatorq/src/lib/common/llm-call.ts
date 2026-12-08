@@ -16,6 +16,7 @@ import type { ClassifyQuestion, ClassifyRequest } from "./judge.js";
 import { llmSlot } from "./llm-limit.js";
 import { priceUsage } from "./model-catalogue.js";
 import { classifierQuestionWirePayloads } from "./model-input.js";
+import { isRecord } from "./records.js";
 import { parseResponsesResponse, responsesTextConfig } from "./responses.js";
 import { runAbortSignal } from "./run-lifecycle.js";
 import { pipelineMetadata } from "./thread-context.js";
@@ -108,14 +109,21 @@ export class ContentFilterFinishReasonError extends Error {
   }
 }
 
-const reasoningEffortRejectors = new Set<string>();
-const responsesReasoningRejectors = new Set<string>();
-const announcedStrips = new Set<string>();
+interface ReasoningRejections {
+  chat: Set<string>;
+  responses: Set<string>;
+  announced: Set<string>;
+}
 
-export function resetReasoningRejectors(): void {
-  reasoningEffortRejectors.clear();
-  responsesReasoningRejectors.clear();
-  announcedStrips.clear();
+const rejectionsByClient = new WeakMap<object, ReasoningRejections>();
+
+function rejections(client: object): ReasoningRejections {
+  let state = rejectionsByClient.get(client);
+  if (!state) {
+    state = { chat: new Set(), responses: new Set(), announced: new Set() };
+    rejectionsByClient.set(client, state);
+  }
+  return state;
 }
 
 function hasTools(params: Params): boolean {
@@ -128,6 +136,7 @@ function reasoningKey(model: string, params: Params): string {
 }
 
 function announceStrip(
+  client: object,
   endpoint: string,
   model: string,
   params: Params,
@@ -135,40 +144,52 @@ function announceStrip(
 ): void {
   const tools = hasTools(params);
   const key = JSON.stringify([endpoint, model, tools]);
-  if (announcedStrips.has(key)) {
+  const { announced } = rejections(client);
+  if (announced.has(key)) {
     console.error(
       `Model ${model}: ${field} stripped again (known rejector, tools=${tools})`,
     );
     return;
   }
-  announcedStrips.add(key);
+  announced.add(key);
   console.warn(
     `Model ${model} previously rejected ${field} (tools=${tools}); stripping it up front. This call runs at the provider default effort, not the configured one`,
   );
 }
 
-function stripKnownRejectedReasoning(model: string, params: Params): void {
-  if (!reasoningEffortRejectors.has(reasoningKey(model, params))) {
+function stripKnownRejectedReasoning(
+  client: object,
+  model: string,
+  params: Params,
+): void {
+  if (!rejections(client).chat.has(reasoningKey(model, params))) {
     return;
   }
   const carried = params.reasoning_effort;
   delete params.reasoning_effort;
   if (carried !== null && carried !== undefined) {
-    announceStrip("chat_completions", model, params, "reasoning_effort");
+    announceStrip(
+      client,
+      "chat_completions",
+      model,
+      params,
+      "reasoning_effort",
+    );
   }
 }
 
-export function stripKnownRejectedResponsesReasoning(
+function stripKnownRejectedResponsesReasoning(
+  client: object,
   model: string,
   params: Params,
 ): void {
-  if (!responsesReasoningRejectors.has(reasoningKey(model, params))) {
+  if (!rejections(client).responses.has(reasoningKey(model, params))) {
     return;
   }
   const carried = params.reasoning;
   delete params.reasoning;
   if (carried !== null && carried !== undefined) {
-    announceStrip("responses", model, params, "the reasoning block");
+    announceStrip(client, "responses", model, params, "the reasoning block");
   }
 }
 
@@ -215,11 +236,12 @@ export function isResponsesReasoningRejection(
   );
 }
 
-export function rememberResponsesReasoningRejection(
+function rememberResponsesReasoningRejection(
+  client: object,
   model: string,
   params: Params,
 ): void {
-  responsesReasoningRejectors.add(reasoningKey(model, params));
+  rejections(client).responses.add(reasoningKey(model, params));
 }
 
 export function applyPipelineMetadata(params: Params): void {
@@ -354,6 +376,7 @@ function postResponse(
 }
 
 async function withEffortRetry<T>(
+  client: object,
   model: string,
   params: Params,
   send: () => Promise<T>,
@@ -364,7 +387,7 @@ async function withEffortRetry<T>(
     if (!isReasoningEffortRejection(params, error)) {
       throw error;
     }
-    reasoningEffortRejectors.add(reasoningKey(model, params));
+    rejections(client).chat.add(reasoningKey(model, params));
     console.warn(
       `Model ${model} rejected reasoning_effort; dropping it and retrying once`,
     );
@@ -429,7 +452,8 @@ async function prepareChat(
     checkReservedKeys(extraKwargs, RESERVED_COMPLETION_KEYS);
     Object.assign(params, extraKwargs);
   }
-  if (allowReasoningFallback) stripKnownRejectedReasoning(model, params);
+  if (allowReasoningFallback)
+    stripKnownRejectedReasoning(options.client, model, params);
   applyPipelineMetadata(params);
   recordLlmInput(span, messages);
   if (injectTraceHeaders) {
@@ -468,7 +492,7 @@ export async function executeChatCompletion(
   await prepareChat(options, params, allowReasoningFallback);
   const send = () => postChat(client, params, timeoutMs, options.signal);
   const response = allowReasoningFallback
-    ? await withEffortRetry(model, params, send)
+    ? await withEffortRetry(client, model, params, send)
     : await send();
   recordLlmResponse(span, response);
   return { response, usage: await completionUsage(response, model, client) };
@@ -544,7 +568,7 @@ export async function executeChatParse(
     params.extra_body = options.extraBody;
   }
   await prepareChat(options, params);
-  const raw = await withEffortRetry(model, params, () =>
+  const raw = await withEffortRetry(client, model, params, () =>
     postChat(client, params, timeoutMs, options.signal),
   );
   const response = parseCompletion(raw, responseModel);
@@ -628,7 +652,7 @@ export async function executeResponse(
   const { injectTraceHeaders = true, recordInput = true } = options;
   const params = buildResponseParams(options);
 
-  stripKnownRejectedResponsesReasoning(model, params);
+  stripKnownRejectedResponsesReasoning(client, model, params);
   applyPipelineMetadata(params);
   if (recordInput) {
     recordLlmInput(span, messages);
@@ -651,7 +675,7 @@ export async function executeResponse(
     if (!isResponsesReasoningRejection(params, error)) {
       throw error;
     }
-    rememberResponsesReasoningRejection(model, params);
+    rememberResponsesReasoningRejection(client, model, params);
     console.warn(
       `Model ${model} rejected the reasoning block; dropping it and retrying once`,
     );
@@ -698,10 +722,6 @@ export interface ClassifyCallOptions {
   span: Span | undefined;
   timeoutMs: number;
   injectTraceHeaders?: boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { isRecord as record } from "../common/records.js";
 import {
   entryOutcome,
   esc,
@@ -140,8 +141,6 @@ const TRAITS = [
 const valueText = (value: unknown) => reportScalar(value);
 const fieldText = (row: Row, key: string) =>
   Object.hasOwn(row, key) ? valueText(row[key]) : "";
-const record = (value: unknown): value is Row =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 const numeric = (value: unknown): boolean =>
   typeof value === "number" || typeof value === "boolean";
 const traitValue = (raw: unknown): number =>

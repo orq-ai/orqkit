@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod/v4";
 
+import { isRecord as record } from "../common/records.js";
 import { pythonStrip } from "../common/sanitize.js";
 import { atifToOtel } from "./atif-to-otel.js";
 import { atifToResponses } from "./convert-responses-atif.js";
@@ -10,8 +11,6 @@ import { parseIso } from "./time.js";
 
 export const SUPPORTED_VERSIONS = ["ATIF-v1.7", "ATIF-v1.8"] as const;
 type Row = Record<string, unknown>;
-const record = (v: unknown): v is Row =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 const snake = (key: string) =>
   key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`);
 function saved<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {

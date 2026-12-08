@@ -129,6 +129,11 @@ export function extractStatusCode(error: unknown): number | null {
   return null;
 }
 
+export function isAuthFailure(error: unknown): boolean {
+  const status = extractStatusCode(error);
+  return status === 401 || status === 403;
+}
+
 function coerceToAgentResponse(raw: unknown): AgentResponse {
   if (raw instanceof AgentResponse) {
     return raw;

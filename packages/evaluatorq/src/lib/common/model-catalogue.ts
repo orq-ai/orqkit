@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 
 import { DEFAULT_CLASSIFIER_MODEL, type Usage } from "../contracts.js";
+import { resolveOrqHost } from "../orq-host.js";
 import { envFloat, envRaw } from "./env-config.js";
 import {
   MissingLLMCredentialsError,
-  orqBaseUrl,
   resolveResultsBaseUrl,
 } from "./llm-client.js";
 
@@ -294,7 +294,7 @@ async function loadCatalogue(
     host =
       client !== null && client !== undefined
         ? resolveResultsBaseUrl(client as never)
-        : orqBaseUrl();
+        : resolveOrqHost({ legacyRouter: true });
   } catch (error) {
     if (strict) throw error;
     console.warn(
