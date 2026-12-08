@@ -129,14 +129,6 @@ export function uploadSizeError(kind: UploadKind, size: number): string | null {
 const decode = (contents: Uint8Array) =>
   new TextDecoder("utf-8", { fatal: true }).decode(contents);
 
-function parseSnapshot(contents: Uint8Array): Snapshot {
-  return new Snapshot(JSON.parse(decode(contents)));
-}
-
-function parseExport(contents: Uint8Array): RunExport {
-  return new RunExport(JSON.parse(decode(contents)));
-}
-
 /**
  * Parse an upload once, classify it by its top-level keys unless `kind` is given, and validate it.
  * Throws UploadTooLargeError above the kind's size limit and Error for any other invalid upload.
@@ -144,7 +136,12 @@ function parseExport(contents: Uint8Array): RunExport {
 export function validateUpload(
   contents: Uint8Array,
   kind: UploadKind | null = null,
-): UploadKind {
+): { kind: UploadKind; count: number } {
+  const sizeError = (resolved: UploadKind) => {
+    const tooLarge = uploadSizeError(resolved, contents.byteLength);
+    if (tooLarge) throw new UploadTooLargeError(tooLarge);
+  };
+  if (kind !== null) sizeError(kind);
   let document: unknown;
   try {
     document = JSON.parse(decode(contents));
@@ -164,17 +161,21 @@ export function validateUpload(
         "This file is neither a Finder export nor a trace snapshot.",
       );
   }
-  const tooLarge = uploadSizeError(resolved, contents.byteLength);
-  if (tooLarge) throw new UploadTooLargeError(tooLarge);
-  let empty = false;
+  if (kind === null) sizeError(resolved);
+  let count: number;
   try {
-    if (resolved === "finder") new RunExport(document);
-    else empty = new Snapshot(document).isEmpty;
+    if (resolved === "finder")
+      count = new RunExport(document).matchedTraceIds.length;
+    else {
+      const snapshot = new Snapshot(document);
+      count = snapshot.traces.length + snapshot.documents.length;
+    }
   } catch {
     throw new Error(`Upload is not a valid ${resolved} JSON file.`);
   }
-  if (empty) throw new Error("The trace snapshot contains no traces.");
-  return resolved;
+  if (resolved === "snapshot" && count === 0)
+    throw new Error("The trace snapshot contains no traces.");
+  return { kind: resolved, count };
 }
 
 function displayName(name: string): string {
@@ -185,12 +186,6 @@ function displayName(name: string): string {
     .join("");
 }
 
-function traceCount(contents: Uint8Array, kind: UploadKind): number {
-  if (kind === "finder") return parseExport(contents).matchedTraceIds.length;
-  const snapshot = parseSnapshot(contents);
-  return snapshot.traces.length + snapshot.documents.length;
-}
-
 const utcNow = () => new Date().toISOString().replace("Z", "+00:00");
 
 /** Store a validated copy and its private display metadata under a random name. */
@@ -198,7 +193,11 @@ export async function storeUpload(
   runsDir: string,
   contents: Uint8Array,
   kind: UploadKind,
-  options: { displayName?: string; source?: "file" | "sessions" } = {},
+  options: {
+    displayName?: string;
+    source?: "file" | "sessions";
+    traceCount?: number;
+  } = {},
 ): Promise<string> {
   const path = join(
     uploadsDir(runsDir),
@@ -207,7 +206,7 @@ export async function storeUpload(
   const metadata = UploadMetadataSchema.parse({
     display_name: displayName(options.displayName ?? "") || basename(path),
     modified_at: utcNow(),
-    trace_count: traceCount(contents, kind),
+    trace_count: options.traceCount ?? validateUpload(contents, kind).count,
     kind,
     source: options.source ?? "file",
   });
@@ -419,7 +418,7 @@ async function recentUploadEntry(
       const contents = await readUploadedSource(runsDir, path, kind);
       metadata = UploadMetadataSchema.parse({
         display_name: basename(path),
-        trace_count: traceCount(contents, kind),
+        trace_count: validateUpload(contents, kind).count,
         kind,
       });
     }
@@ -451,7 +450,7 @@ async function recentFinderEntry(
   const { readApprovedFinderExport } = await import("./insights-launch.js");
   try {
     const contents = await readApprovedFinderExport(finderDir, path);
-    validateUpload(contents, "finder");
+    const { count } = validateUpload(contents, "finder");
     const modified = (await stat(path)).mtimeMs / 1000;
     return [
       modified,
@@ -459,7 +458,7 @@ async function recentFinderEntry(
         path,
         displayName: basename(path),
         date: fileDate(modified),
-        traceCount: traceCount(contents, "finder"),
+        traceCount: count,
         kind: "finder",
       },
     ];
@@ -501,7 +500,7 @@ export async function recentTraceFiles(
 /** Read an uploaded file in bounded chunks, then classify and validate it. */
 export async function receiveUpload(
   upload: Blob,
-): Promise<[UploadKind, Uint8Array]> {
+): Promise<[UploadKind, Uint8Array, number]> {
   const reader = upload.stream().getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -516,7 +515,8 @@ export async function receiveUpload(
     chunks.push(value);
   }
   const contents = Buffer.concat(chunks);
-  return [validateUpload(contents), contents];
+  const { kind, count } = validateUpload(contents);
+  return [kind, contents, count];
 }
 
 /** Reject a request body larger than an upload plus multipart overhead before parsing it. */

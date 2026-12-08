@@ -655,6 +655,79 @@ const expandUser = (value: string) =>
     ? join(homedir(), value.slice(1))
     : value;
 
+/** Read a trace snapshot from a validated upload or a bounded regular file. */
+export async function readSnapshotSource(
+  runsDir: string,
+  rawPath: string,
+): Promise<Snapshot> {
+  const path = expandUser(rawPath);
+  try {
+    let raw: string;
+    if (await isUploadedSource(runsDir, path)) {
+      raw = (await readUploadedSource(runsDir, path, "snapshot")).toString(
+        "utf8",
+      );
+    } else {
+      const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+      try {
+        const info = await file.stat();
+        if (!info.isFile()) throw new Error("Snapshot must be a regular file");
+        if (info.size > MAX_INSIGHTS_UPLOAD_BYTES)
+          throw new Error("Snapshot exceeds the 100 MB size limit");
+        const contents = await readBounded(file, info.size);
+        if (contents.length > info.size)
+          throw new Error("Snapshot changed size while reading");
+        raw = contents.toString("utf8");
+      } finally {
+        await file.close();
+      }
+    }
+    return new Snapshot(JSON.parse(raw));
+  } catch (error) {
+    throw new Error(
+      `Could not read a valid local trace snapshot: ${errorText(error)}`,
+    );
+  }
+}
+
+/** Resolve a Finder export inside the approved directory, or a validated upload, and read it. */
+export async function readFinderSource(
+  runsDir: string,
+  finderDir: string,
+  rawPath: string,
+): Promise<{ path: string; text: string; exported: RunExport }> {
+  let root: string;
+  let path: string;
+  try {
+    root = await realpath(finderDir).catch(() => resolve(finderDir));
+    const requested = expandUser(rawPath);
+    const joined = isAbsolute(requested) ? requested : join(root, requested);
+    path = await realpath(joined).catch(() => resolve(joined));
+  } catch (error) {
+    throw new Error(
+      `Could not resolve Finder export path: ${errorText(error)}`,
+    );
+  }
+  const uploaded = await isUploadedSource(runsDir, path);
+  if (dirname(path) !== root && !uploaded)
+    throw new Error(
+      `Finder exports must be in ${root} or use a validated Insights upload.`,
+    );
+  try {
+    const raw = uploaded
+      ? await readUploadedSource(runsDir, path, "finder")
+      : await readApprovedFinderExport(root, path);
+    const tooLarge = uploadSizeError("finder", raw.length);
+    if (tooLarge) throw new Error(tooLarge);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    return { path, text, exported: new RunExport(JSON.parse(text)) };
+  } catch (error) {
+    throw new Error(
+      `Could not read a valid Finder export: ${errorText(error)}`,
+    );
+  }
+}
+
 const presetNames = Object.keys(LABEL_PRESETS);
 const DIMENSIONS = ["intent", "failure", "sentiment"] as const;
 
@@ -768,40 +841,10 @@ export class InsightsLaunchSpec {
       );
     if (!this.snapshotPath.trim())
       throw new Error("Browse to choose a trace file first.");
-    const path = expandUser(this.snapshotPath);
-    let snapshot: Snapshot;
-    try {
-      const runsDir = getInsightsRunsDir();
-      let raw: string;
-      if (await isUploadedSource(runsDir, path)) {
-        raw = (await readUploadedSource(runsDir, path, "snapshot")).toString(
-          "utf8",
-        );
-      } else {
-        const file = await open(
-          path,
-          constants.O_RDONLY | constants.O_NONBLOCK,
-        );
-        try {
-          const info = await file.stat();
-          if (!info.isFile())
-            throw new Error("Snapshot must be a regular file");
-          if (info.size > MAX_INSIGHTS_UPLOAD_BYTES)
-            throw new Error("Snapshot exceeds the 100 MB size limit");
-          const contents = await readBounded(file, info.size);
-          if (contents.length > info.size)
-            throw new Error("Snapshot changed size while reading");
-          raw = contents.toString("utf8");
-        } finally {
-          await file.close();
-        }
-      }
-      snapshot = new Snapshot(JSON.parse(raw));
-    } catch (error) {
-      throw new Error(
-        `Could not read a valid local trace snapshot: ${errorText(error)}`,
-      );
-    }
+    const snapshot = await readSnapshotSource(
+      getInsightsRunsDir(),
+      this.snapshotPath,
+    );
     if (snapshot.isEmpty)
       throw new Error("The local trace snapshot contains no traces.");
   }
@@ -816,42 +859,12 @@ export class InsightsLaunchSpec {
         );
       if (!this.finderExport.trim())
         throw new Error("Enter the path to a Finder JSON export.");
-      let root: string;
-      let path: string;
-      try {
-        root = await realpath(getFinderExportsDir()).catch(() =>
-          resolve(getFinderExportsDir()),
-        );
-        const requested = expandUser(this.finderExport);
-        const joined = isAbsolute(requested)
-          ? requested
-          : join(root, requested);
-        path = await realpath(joined).catch(() => resolve(joined));
-      } catch (error) {
-        throw new Error(
-          `Could not resolve Finder export path: ${errorText(error)}`,
-        );
-      }
-      const runsDir = getInsightsRunsDir();
-      const uploaded = await isUploadedSource(runsDir, path);
-      if (dirname(path) !== root && !uploaded)
-        throw new Error(
-          `Finder exports must be in ${root} or use a validated Insights upload.`,
-        );
-      try {
-        const raw = uploaded
-          ? await readUploadedSource(runsDir, path, "finder")
-          : await readApprovedFinderExport(root, path);
-        const tooLarge = uploadSizeError("finder", raw.length);
-        if (tooLarge) throw new Error(tooLarge);
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
-        new RunExport(JSON.parse(text));
-        this.#finderExportSnapshot = text;
-      } catch (error) {
-        throw new Error(
-          `Could not read a valid Finder export: ${errorText(error)}`,
-        );
-      }
+      const { path, text } = await readFinderSource(
+        getInsightsRunsDir(),
+        getFinderExportsDir(),
+        this.finderExport,
+      );
+      this.#finderExportSnapshot = text;
       (this as { finderExport: string }).finderExport = path;
     }
     await this.validateSnapshotSource();

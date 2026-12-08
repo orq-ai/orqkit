@@ -99,7 +99,7 @@ describe("PersonaGenerator", () => {
       unknown
     >;
     expect(body.model).toBe("openai/gpt-6-luna");
-    expect(body.max_output_tokens).toBe(4000);
+    expect(body.max_output_tokens).toBe(10000);
     expect(body).not.toHaveProperty("temperature");
     const format = (
       body.text as { format: { strict: boolean; schema: unknown } }
@@ -252,9 +252,9 @@ describe("generator token budgets", () => {
   const personas = (client: OpenAI) => new PersonaGenerator({ client });
 
   test.each([
-    ["generate", 1, 4000],
+    ["generate", 1, 10000],
     ["generate", 20, 12000],
-    ["generateWithCoverage", 1, 4000],
+    ["generateWithCoverage", 1, 10000],
     ["generateWithCoverage", 20, 12000],
   ] as const)("personas %s n=%d asks for %d", async (method, count, want) => {
     const got = await budget((client) =>
@@ -264,13 +264,13 @@ describe("generator token budgets", () => {
   });
 
   test.each([
-    ["generate", 1, 6000],
+    ["generate", 1, 10000],
     ["generate", 20, 10000],
-    ["generateWithCoverage", 1, 6000],
+    ["generateWithCoverage", 1, 10000],
     ["generateWithCoverage", 20, 10000],
-    ["generateBoundaryScenarios", 1, 6000],
+    ["generateBoundaryScenarios", 1, 10000],
     ["generateBoundaryScenarios", 20, 10000],
-    ["generateSecurityScenarios", 1, 6000],
+    ["generateSecurityScenarios", 1, 10000],
     ["generateSecurityScenarios", 20, 10000],
   ] as const)("scenarios %s n=%d asks for %d", async (method, count, want) => {
     const got = await budget((client) =>
@@ -280,7 +280,7 @@ describe("generator token budgets", () => {
   });
 
   test.each([
-    [1, 6000],
+    [1, 10000],
     [20, 10000],
   ])("scenarios generateEdgeCases n=%d asks for %d", async (count, want) => {
     const got = await budget((client) =>

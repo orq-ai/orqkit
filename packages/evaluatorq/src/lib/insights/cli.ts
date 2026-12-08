@@ -1,16 +1,10 @@
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { resolveLlmClient } from "../common/llm-client.js";
 import { listOrqProfiles, resolveOrqClient } from "../common/orq-client.js";
+import { writePrivateAtomic } from "../common/private-files.js";
 import { sessionQuery } from "../local-sessions/cli.js";
 import { searchSessions } from "../local-sessions/search.js";
 import { buildSessionSnapshot } from "../local-sessions/snapshot.js";
@@ -97,7 +91,7 @@ export async function executeInsights(
       args.durationMsMax,
     ];
     if (incompatible.some((value) => value !== undefined))
-      throw new Error(
+      throw new RangeError(
         "--sessions cannot be combined with trace population options",
       );
     const result = await searchSessions(
@@ -146,15 +140,15 @@ export async function executeInsights(
     }
   }
   if (args.source || args.from || args.to || args.projectDir || args.text)
-    throw new Error("session filters require --sessions");
+    throw new RangeError("session filters require --sessions");
 
   if (args.query !== undefined && !args.query.trim())
-    throw new Error("--query must not be empty");
+    throw new RangeError("--query must not be empty");
   const sources = [args.fromFinder, args.fromSnapshot, args.query].filter(
     (value) => value !== undefined,
   );
   if (sources.length > 1)
-    throw new Error(
+    throw new RangeError(
       "--query, --from-finder and --from-snapshot are mutually exclusive",
     );
   const filters = [
@@ -178,9 +172,11 @@ export async function executeInsights(
     (args.fromFinder || args.fromSnapshot) &&
     filters.some((value) => value !== undefined)
   )
-    throw new Error("file populations cannot be combined with trace filters");
+    throw new RangeError(
+      "file populations cannot be combined with trace filters",
+    );
   if (args.previewInput && !args.fromSnapshot)
-    throw new Error("--preview-input requires --from-snapshot");
+    throw new RangeError("--preview-input requires --from-snapshot");
   const dimensions = (args.dimension ?? [
     "intent",
     "failure",
@@ -192,7 +188,7 @@ export async function executeInsights(
     ) ||
     new Set(dimensions).size !== dimensions.length
   )
-    throw new Error(
+    throw new RangeError(
       "dimensions must be unique and chosen from intent, failure, sentiment",
     );
   const priorityDimension = (args.priorityDimension ??
@@ -200,7 +196,7 @@ export async function executeInsights(
       ? "intent"
       : (dimensions[0] ?? "intent"))) as DimensionName;
   if (!["intent", "failure", "sentiment"].includes(priorityDimension))
-    throw new Error("invalid priority dimension");
+    throw new RangeError("invalid priority dimension");
   const labels: (LabelSpec | string)[] = [];
   for (const value of args.label ?? []) {
     if (value.endsWith(".json"))
@@ -324,8 +320,9 @@ export async function executeInsights(
     },
   });
   if (args.json) {
-    await mkdir(dirname(args.json), { recursive: true });
-    await writeFile(args.json, insightsRunJson(run), "utf8");
+    await writePrivateAtomic(args.json, insightsRunJson(run), {
+      privateDirectory: false,
+    });
   }
   io.print(`Insights ${run.status}: ${run.traces.length} traces`);
   for (const warning of run.warnings) io.print(`Warning: ${warning}`);

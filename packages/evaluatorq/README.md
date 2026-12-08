@@ -21,6 +21,7 @@ An evaluation framework library that provides a flexible way to run parallel eva
 - [Vercel AI SDK Integration](#-vercel-ai-sdk-integration)
 - [Configuration](#-configuration)
 - [Orq Platform Integration](#-orq-platform-integration)
+- [Trace Insights](#trace-insights)
 - [OpenTelemetry Tracing](#-opentelemetry-tracing)
 - [Pass/Fail Tracking](#-passfail-tracking)
 - [API Reference](#-api-reference)
@@ -387,8 +388,9 @@ Complete examples are available in the examples folder:
 
 - `ORQ_API_KEY`: API key for Orq platform integration (required for dataset access and sending results). Also enables automatic OTEL tracing to Orq. When it is set, `simulate()` uploads each run as an experiment and starts tracing; pass `uploadResults: false` to skip the upload.
 - `ORQ_BASE_URL`: Base URL for Orq platform (default: `https://my.orq.ai`). Must be a full `http` or `https` URL: an invalid value raises, and tracing turns off with a warning. A plain `http` host other than localhost warns, because the API key is sent to it.
-- `ROUTER_BASE_URL`: Deprecated way to set the same host, used when `ORQ_BASE_URL` is not set. Validated the same way.
-- `EVALUATORQ_LLM_MAX_TOKENS`: Output token budget for each simulator and judge call (default: `10000`). An invalid value warns and uses the default.
+- `ROUTER_BASE_URL`: Deprecated. Only the simulation module and tracing read it, and only when `ORQ_BASE_URL` is not set. `evaluatorq()` and the deployment helper ignore it. A versioned router URL (`.../v3/router`) also names the platform host; any other URL is treated as a proxy, so uploads then need `ORQ_BASE_URL`.
+- `EVALUATORQ_LLM_MAX_TOKENS`: Output token budget for each simulator, judge and first-message call, and the floor for persona and scenario generation, which add 600 or 500 tokens per item above it (default: `10000`). An invalid value warns and uses the default.
+- `EVALUATORQ_FAST_MODEL`: Model for the user simulator, judge and generators when no `model` is passed, as in Python's fast role (default: `openai/gpt-6-luna`).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: Custom OpenTelemetry collector endpoint (overrides default Orq endpoint)
 - `OTEL_EXPORTER_OTLP_HEADERS`: Headers for OTEL exporter (format: `key1=value1,key2=value2`)
 - `ORQ_DEBUG`: Enable debug logging for tracing setup
@@ -591,6 +593,31 @@ const tagEvaluators = signalEvaluators("tags");
 Selected tags also compute their metric dependencies. Results retain evidence and preconditions; missing source coverage produces `noBasis`, and `values()` omits those results. Tag evaluators fail when a tag fires. Numeric metrics produce a verdict only when a threshold is supplied, with values at or below it passing. Unsupported evaluator outputs are inconclusive. Evaluators accept native format models, chat message lists and objects containing `messages`.
 
 `classifyToolRoles` and `classifyToolDoors` are separate, opt-in model calls. Role classification sends unknown tool names. Door classification sends each distinct scrubbed tool input and its description, preserving the first and last 2,000 characters of long inputs. An unresolved door stays unknown. Neither classifier executes the tools being classified.
+
+## Trace Insights
+
+`orq insights` summarizes a set of traces, clusters them by intent, failure and sentiment, and saves the run under `.evaluatorq/insights-runs` (or `$EVALUATORQ_DIR/insights-runs`). Choose the traces in one of four ways: `--query` with a question for the trace finder, `--from-finder` with a finder export, `--from-snapshot` with a local trace file, or `--sessions` for coding-agent sessions on this machine.
+
+```bash
+orq insights --query "conversations where the refund tool failed" --window-days 7
+orq insights --sessions --source claude-code --from 2026-12-01 --project-dir .
+orq agent-sessions --source codex --text "flaky test" --export sessions.json
+orq insights --from-snapshot sessions.json --json run.json
+```
+
+### What goes to which model
+
+Each trace's conversation goes to the summary model (the `smart` role, or `--summary-model`). The per-dimension text of each summary goes to the embedding model (the `embedding` role, or `--embedding-model`). Fixed labels and `--coding` questions go to the classifier (the `classifier` role, or `--classifier-model`), and a `--query` goes to the query compiler. Calls use the Orq router when `ORQ_API_KEY` is set and OpenAI when only `OPENAI_API_KEY` is.
+
+### Local sessions
+
+`--sessions` and `orq agent-sessions` read sessions from `claude-code`, `claude-desktop`, `codex` and `omp`. Subagent sessions are skipped. `orq agent-sessions` lists matching sessions, and `--export` writes a snapshot that `orq insights --from-snapshot` reads. Usage errors exit with code 2 and runtime failures with code 1.
+
+### Cache, files and runtime
+
+Summaries and embeddings are cached in `.evaluatorq/cache/insights.sqlite`, so a rerun on the same traces does not bill them again. `--no-cache` turns the cache off. The cache uses Bun's SQLite or `node:sqlite`, so Node needs version 22.13 or later. `--json` writes the full run, summaries included, readable only by you.
+
+Cluster maps use the optional `umap-js` package, which the CLI installs. Its coordinates differ from Python's `umap-learn` for the same run, so compare clusters across the two runtimes, not map positions.
 
 ## 🔍 OpenTelemetry Tracing
 
@@ -836,3 +863,31 @@ try {
 ```
 
 Pass any of these targets to `simulate({ target, ... })` or `redTeam(target, options)`. The `@orq-ai/evaluatorq/contracts` entry exports shared `AgentTarget`, `AgentResponse`, `Message` types and `LLMCallConfig` for custom targets and explicit model budgets. Each `newInstance()` creates independent conversation state. PydanticAI retains its native message history; CrewAI receives the full transcript on each turn. The bridge preserves native Python output and usage, including tool records where the Python integration exposes them. Missing packages and failed workers raise errors; they do not produce a successful reply. Call `close()` when you finish to release worker processes.
+
+The Python worker reports its evaluatorq version when it starts. Versions older than 1.85.0 are rejected with an error that names the extra to install.
+
+### Coding-agent targets
+
+`CodingAgentTarget` runs a local coding-agent CLI (`claude`, `codex` or `opencode`) as the system under test. Each `respond()` starts a fresh agent process in a working directory private to the target, and `close()` removes it. With `launcher: "orq"` the agent is started through the Orq CLI's `orq launch` command, configured by the `orq` option.
+
+```typescript
+import { CodingAgentTarget } from "@orq-ai/evaluatorq/backends";
+
+const target = new CodingAgentTarget("claude", { workdir: "./fixture-repo" });
+try {
+  console.log((await target.respond([{ role: "user", content: "List the files." }])).text);
+} finally {
+  await target.close();
+}
+```
+
+Pass `container` to run every turn inside a long-lived container instead of on the host. Build the default image once with `buildImage()`, which runs `docker build` on the Dockerfile shipped in `static/coding-agent-docker` and resolves with the exit code:
+
+```typescript
+import { buildImage, CodingAgentTarget } from "@orq-ai/evaluatorq/backends";
+
+if ((await buildImage()) !== 0) throw new Error("image build failed");
+const target = new CodingAgentTarget("codex", { container: { runArgs: ["--cpus", "2"] } });
+```
+
+The agent runs with its permission prompts turned off because the container is the sandbox. Run flags that undo that isolation, such as `--privileged`, `--device`, host or shared namespaces and unconfined security profiles, are refused unless you set `allowUnsafeRunArgs: true`. Container options use the camelCase names above; Python's snake_case keys are rejected. Process cleanup on Windows uses `taskkill` and is best effort; it has not been tested on a live Windows host.

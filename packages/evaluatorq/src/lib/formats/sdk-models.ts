@@ -1,12 +1,13 @@
 import { z } from "zod/v4";
 
-// Python's pinned SDK supplies runtime validation; TypeScript SDK unions are erased.
-const record = (v: unknown): v is Record<string, unknown> =>
-  v !== null &&
-  typeof v === "object" &&
-  !Array.isArray(v) &&
-  (Object.getPrototypeOf(v) === Object.prototype ||
-    Object.getPrototypeOf(v) === null);
+import { isPlainRecord as record } from "../common/records.js";
+
+// Zod mirror of the Responses models in the openai Python SDK that Python
+// evaluatorq pins in uv.lock. Python validates with those pydantic models and
+// the TypeScript SDK types are erased at runtime, so this file stands in for
+// them. Update it, and SDK_MODELS_SOURCE, when the pin moves.
+export const SDK_MODELS_SOURCE = { package: "openai", version: "2.32.0" };
+
 const sdkDictionary = z
   .custom<Record<string, unknown>>(record)
   .transform((v) => Object.fromEntries(Object.entries(v)));

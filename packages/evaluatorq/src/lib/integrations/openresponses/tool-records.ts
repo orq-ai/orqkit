@@ -7,6 +7,7 @@ import {
   toolResultToText,
   UNKNOWN_ARGUMENTS,
 } from "../../common/messages.js";
+import { sortKeys } from "../../common/records.js";
 
 export class PairedToolCall {
   constructor(
@@ -96,21 +97,6 @@ function readToolRecord(item: unknown, itemType: string): ToolRecord {
       String(getField(item, "status")).toLowerCase(),
     ),
   };
-}
-
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortKeys);
-  }
-  if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.keys(record)
-        .sort()
-        .map((key) => [key, sortKeys(record[key])]),
-    );
-  }
-  return value;
 }
 
 function jsonKey(text: string): string {

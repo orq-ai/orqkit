@@ -1,4 +1,4 @@
-import { BadParameter } from "../common/cli-config.js";
+import { BadParameter } from "../common/errors.js";
 import { writePrivateAtomic } from "../common/private-files.js";
 import {
   MAX_SELECTED_SESSIONS,

@@ -112,6 +112,7 @@ export type Job = (
  * @param description - Optional description for the evaluation run.
  * @param path - Optional path (e.g. "MyProject/MyFolder") to place the experiment in a specific project and folder on the Orq platform.
  * @param sendResults - Whether to upload results when ORQ_API_KEY is set. Defaults to true.
+ * @param baseUrl - Orq host for dataset fetches and uploads. Defaults to ORQ_BASE_URL, then production.
  * @param manageTracing - Whether to flush and shut down tracing when the run ends. Set to false when the caller owns the tracing lifecycle. Defaults to true.
  */
 export interface EvaluatorParams {
@@ -135,6 +136,7 @@ export interface EvaluatorParams {
   path?: string;
   sendResults?: boolean;
   onResultsUploaded?: (experimentUrl: string) => void;
+  baseUrl?: string;
   manageTracing?: boolean;
   /** Exit with code 1 for failed scores. Disable when a higher-level runner owns the verdict. */
   exitOnFailure?: boolean;

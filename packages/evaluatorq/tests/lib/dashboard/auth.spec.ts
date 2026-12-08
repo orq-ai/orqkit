@@ -28,7 +28,7 @@ const auth = new DashboardAuth(
 const settings = (k: Partial<DashboardSettings>) => k as DashboardSettings;
 
 describe("dashboard auth", () => {
-  it("requires a platform host for proxy-only environment credentials", async () => {
+  it("environment credentials ignore a proxy-only ROUTER_BASE_URL", async () => {
     const saved = {
       ORQ_BASE_URL: process.env.ORQ_BASE_URL,
       ROUTER_BASE_URL: process.env.ROUTER_BASE_URL,
@@ -36,9 +36,10 @@ describe("dashboard auth", () => {
     delete process.env.ORQ_BASE_URL;
     process.env.ROUTER_BASE_URL = "https://proxy.example/custom";
     try {
-      await expect(
-        resolveDashboardAuth(settings({ orqAuthMethod: "environment" })),
-      ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+      expect(
+        (await resolveDashboardAuth(settings({ orqAuthMethod: "environment" })))
+          .baseUrl,
+      ).toBe("https://my.orq.ai");
       expect(
         (await resolveDashboardAuth(settings({ orqAuthMethod: "cli_oauth" })))
           .baseUrl,

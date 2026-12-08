@@ -9,6 +9,7 @@ import type {
   SourceRequestOptions,
 } from "../trace-finder/orq-source.js";
 import { DEFAULT_ORQ_BASE_URL } from "./env-config.js";
+import { isRecord } from "./records.js";
 
 export const DECISIONS_PATH = "/decisions";
 
@@ -61,14 +62,45 @@ function which(binary: string): string | null {
   return null;
 }
 
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+
+/**
+ * Node refuses to spawn a .cmd or .bat file without a shell (CVE-2024-27980),
+ * and npm installs the orq CLI as orq.cmd on Windows. This quotes for cmd.exe
+ * the way cross-spawn does; npm .bin shims re-parse their arguments, so their
+ * metacharacters are escaped twice.
+ */
+export function windowsBatchCommand(
+  bin: string,
+  args: readonly string[],
+): { file: string; args: string[] } {
+  const twice = /node_modules[\\/]\.bin[\\/][^\\/]+\.cmd$/i.test(bin);
+  const quote = (arg: string) => {
+    const quoted = `"${arg
+      .replace(/(\\*)"/g, '$1$1\\"')
+      .replace(/(\\*)$/, "$1$1")}"`.replace(CMD_META, "^$1");
+    return twice ? quoted.replace(CMD_META, "^$1") : quoted;
+  };
+  const line = [bin.replace(CMD_META, "^$1"), ...args.map(quote)].join(" ");
+  return {
+    file: process.env.comspec || "cmd.exe",
+    args: ["/d", "/s", "/c", `"${line}"`],
+  };
+}
+
 function runAsync(
   command: string[],
   options: RunOptions,
 ): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
     options.signal?.throwIfAborted();
-    const [bin, ...args] = command as [string, ...string[]];
-    const child = spawn(bin, args, {
+    const [bin, ...rest] = command as [string, ...string[]];
+    const batch =
+      process.platform === "win32" && /\.(cmd|bat)$/i.test(bin)
+        ? windowsBatchCommand(bin, rest)
+        : null;
+    const child = spawn(batch?.file ?? bin, batch?.args ?? rest, {
+      windowsVerbatimArguments: batch !== null,
       env: options.env,
       timeout: options.timeoutMs ?? 300_000,
       killSignal: "SIGKILL",
@@ -177,9 +209,6 @@ export function jsonValue(value: unknown): unknown {
   }
   return value;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 export interface ResponseContext {
   operationId: string;

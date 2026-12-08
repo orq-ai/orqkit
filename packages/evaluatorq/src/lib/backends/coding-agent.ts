@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   accessSync,
@@ -22,12 +22,16 @@ import {
   extname,
   join,
   resolve,
-  sep,
   win32,
 } from "node:path";
 
 import { z } from "zod/v4";
 
+import {
+  isRelativeTo,
+  killTree,
+  registerProcessCleanup,
+} from "../common/process.js";
 import { delimit, pythonString, pythonStrip } from "../common/sanitize.js";
 import { NonRetryableTargetError } from "../common/target-call.js";
 import {
@@ -66,7 +70,6 @@ import {
   pyRepr,
   RESERVED_ENV,
   register,
-  registerProcessCleanup,
   releaseContainers,
   removeContainersAsync,
   runControl,
@@ -254,7 +257,7 @@ export function buildArgv(args: {
   const permissionMode = args.permissionMode ?? null;
   if (permissionMode !== null && spec.permissionFlag === null)
     throw new Error(
-      `${args.agent} has no permission-mode flag; pass its own flags through extra_args instead`,
+      `${args.agent} has no permission-mode flag; pass its own flags through extraArgs instead`,
     );
   const agentArgs = [...spec.outputArgs];
   if (args.launcher === "direct" && args.model)
@@ -325,7 +328,7 @@ export function refuseUnsafeBatchArgs(argv: readonly string[]): void {
         "cli.unsafe_shim",
         `${executable} is a Windows batch-file launcher, and cmd.exe would interpret ` +
           `${found.map(pyRepr).join(", ")} in the argument ${pyRepr(arg)}. Remove those characters from ` +
-          `\`extra_args\` or \`model\`, or ${native} so evaluatorq can call it directly.`,
+          `\`extraArgs\` or \`model\`, or ${native} so evaluatorq can call it directly.`,
       );
   }
 }
@@ -395,7 +398,7 @@ function emptyTurn(): ParsedTurn {
 }
 
 /** Python's `json.dumps(result, default=str)` for any tool result that is not already text. */
-export function toolResultToText(result: unknown): string {
+export function pythonToolResultText(result: unknown): string {
   if (typeof result === "string") return result;
   return pythonJson(result === undefined ? null : result, {
     defaultString: true,
@@ -447,7 +450,7 @@ function usageOrNone(
   );
   if (missing.length) {
     console.warn(
-      `${agent} usage missing required field(s): ${missing.join(", ")}; usage is None`,
+      `${agent} usage missing required field(s): ${missing.join(", ")}; usage unavailable`,
     );
     return null;
   }
@@ -526,7 +529,7 @@ export function parseClaude(events: readonly Event[]): ParsedTurn {
         if (existing)
           calls.set(callId, {
             ...existing,
-            result: toolResultToText(block.content),
+            result: pythonToolResultText(block.content),
             status: block.is_error ? "incomplete" : "completed",
           });
       }
@@ -638,7 +641,7 @@ export function parseCodex(events: readonly Event[]): ParsedTurn {
             arguments: get(item, "arguments", {}),
             result: hasError
               ? nullable(get(error, "message"))
-              : toolResultToText(item.result),
+              : pythonToolResultText(item.result),
             status: hasError ? "incomplete" : codexStatus(item),
           }),
         );
@@ -680,9 +683,9 @@ export function parseOpencode(events: readonly Event[]): ParsedTurn {
           arguments: get(state, "input", {}),
           result:
             state.output !== null && state.output !== undefined
-              ? toolResultToText(state.output)
+              ? pythonToolResultText(state.output)
               : "error" in state
-                ? toolResultToText(state.error)
+                ? pythonToolResultText(state.error)
                 : null,
           status,
         }),
@@ -849,37 +852,6 @@ export function which(
   return null;
 }
 
-function killDirect(proc: ChildProcess): void {
-  try {
-    proc.kill("SIGKILL");
-  } catch {}
-}
-
-function taskkillTree(pid: number): boolean {
-  const result = spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
-    encoding: "utf8",
-    timeout: 10_000,
-  });
-  if (result.error) {
-    console.warn(
-      `CodingAgentTarget: taskkill could not end process tree ${pid}, killing the agent process only: ${result.error.message}`,
-    );
-    return false;
-  }
-  if (result.status !== 0) {
-    const detail = pythonStrip(result.stderr || result.stdout || "").slice(
-      0,
-      STDERR_EXCERPT_CHARS,
-    );
-    console.warn(
-      `CodingAgentTarget: taskkill exited ${result.status} for process tree ${pid}, ` +
-        `killing the agent process only; its children may still be running: ${detail}`,
-    );
-    return false;
-  }
-  return true;
-}
-
 function exited(proc: ChildProcess): boolean {
   return proc.exitCode !== null || proc.signalCode !== null;
 }
@@ -891,13 +863,13 @@ export function killGroup(
 ): void {
   if (exited(proc) && !options.force) return;
   if (proc.pid === undefined) return;
-  if (codingAgentRuntime.platform() === "win32") {
-    if (!exited(proc) && !taskkillTree(proc.pid)) killDirect(proc);
-    return;
-  }
-  try {
-    process.kill(-proc.pid, "SIGKILL");
-  } catch {}
+  const platform = codingAgentRuntime.platform();
+  if (platform === "win32" && exited(proc)) return;
+  const problem = killTree(proc, platform);
+  if (problem)
+    console.warn(
+      `CodingAgentTarget: ${problem}; killed the agent process only, its children may still be running`,
+    );
 }
 
 function returnCode(
@@ -925,12 +897,6 @@ function resolveLoose(path: string): string {
     const parent = dirname(path);
     return parent === path ? path : join(resolveLoose(parent), basename(path));
   }
-}
-
-function isRelativeTo(path: string, root: string): boolean {
-  return (
-    path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
-  );
 }
 
 function pathExists(path: string): boolean {
@@ -1034,7 +1000,7 @@ export class CodingAgentTarget extends AgentTarget {
     if (container) {
       if (container.allowPrivilegeEscalation)
         console.warn(
-          `CodingAgentTarget(${agent}): allow_privilege_escalation=True drops no-new-privileges; ` +
+          `CodingAgentTarget(${agent}): allowPrivilegeEscalation drops no-new-privileges; ` +
             "container commands can gain privileges through installed setuid programs",
         );
       if (permissionMode === null)
@@ -1045,7 +1011,7 @@ export class CodingAgentTarget extends AgentTarget {
       ];
       for (const flag of isolationBreakingFlags(container.runArgs))
         console.warn(
-          `CodingAgentTarget(${agent}): run_args ${pyRepr(flag)} undoes the container isolation`,
+          `CodingAgentTarget(${agent}): runArgs ${pyRepr(flag)} undoes the container isolation`,
         );
       const dropped = RESERVED_ENV.filter((key) => key in env);
       if (dropped.length)
@@ -1056,7 +1022,7 @@ export class CodingAgentTarget extends AgentTarget {
     }
     if (permissionMode !== null && this.spec.permissionFlag === null)
       throw new Error(
-        `${agent} has no permission-mode flag; pass its own flags through extra_args instead`,
+        `${agent} has no permission-mode flag; pass its own flags through extraArgs instead`,
       );
     if (options.orq && launcher === "direct")
       console.warn(
@@ -1191,7 +1157,7 @@ export class CodingAgentTarget extends AgentTarget {
     }
     for (const source of unsafeMounts(opts.runArgs, root))
       console.warn(
-        `CodingAgentTarget(${this.agent}): run_args mount source ${pyRepr(source)} is outside the private workdir; ` +
+        `CodingAgentTarget(${this.agent}): runArgs mount source ${pyRepr(source)} is outside the private workdir; ` +
           "the agent can reach it",
       );
     const name = `${opts.namePrefix}-${this.agent}-${randomUUID().replaceAll("-", "").slice(0, 8)}`;
@@ -1509,7 +1475,7 @@ export class CodingAgentTarget extends AgentTarget {
             );
           if (turn.usage === null)
             console.warn(
-              `CodingAgentTarget(${this.agent}): no usage in output; usage is None`,
+              `CodingAgentTarget(${this.agent}): no usage in output; usage unavailable`,
             );
           else
             recordTokenUsage(span, {

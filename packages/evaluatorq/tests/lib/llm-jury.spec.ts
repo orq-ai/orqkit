@@ -3,7 +3,6 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import OpenAI from "openai";
 
 import { resetResponsesRejectors } from "../../src/lib/common/judge.js";
-import { resetReasoningRejectors } from "../../src/lib/common/llm-call.js";
 import {
   clearModelOverrides,
   ModelInfo,
@@ -141,7 +140,6 @@ beforeEach(() => {
   resetCatalogueCache();
   clearModelOverrides();
   resetResponsesRejectors();
-  resetReasoningRejectors();
   for (const model of MODELS) {
     registerModel(
       model,
