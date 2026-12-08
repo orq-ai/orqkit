@@ -818,7 +818,7 @@ bunx nx typecheck evaluatorq
 
 ## Framework targets
 
-`OpenAIAgentTarget` runs a native JavaScript OpenAI Agents SDK agent. Install `@openai/agents` version 0.22.0 or newer alongside evaluatorq. With `ORQ_API_KEY` set, the default runner uses the Orq router. You can supply your own SDK `Runner` through `runner` instead. Pass application context data in `runOptions.context`; SDK `RunContext`, session, conversation and previous-response objects cannot be shared across target calls.
+`OpenAIAgentTarget` runs a native JavaScript OpenAI Agents SDK agent. Install `@openai/agents` version 0.22.0 or newer alongside evaluatorq. With `ORQ_API_KEY` set, the default runner uses the Orq router. You can supply your own SDK `Runner` through `runner` instead. Pass application context data in `runOptions.context`; SDK `RunContext`, session, conversation and previous-response objects cannot be shared across target calls. The default runner turns off the SDK's own tracing only when it routes through Orq. With just `OPENAI_API_KEY`, the SDK exports traces of every run, prompts and transcripts included, to OpenAI as it normally does; set `OPENAI_AGENTS_DISABLE_TRACING=1` to stop that.
 
 ```typescript
 import { Agent } from "@openai/agents";
