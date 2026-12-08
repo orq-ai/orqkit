@@ -1,7 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import type { ApplyRecommendationsResult } from "../../../src/lib/common/apply.js";
 import { reportId } from "../../../src/lib/common/dashboard/library.js";
@@ -166,9 +173,10 @@ describe("red-team apply", () => {
   it("previews all pending recommendations and writes on confirm", async () => {
     const { rid, handle, path } = await rt();
     const res = await post(handle, `/r/${rid}/redteam/apply/preview`, {
-      agent_key: "solo-agent",
+      agent_key: "someone-else",
     });
     const html = await res.text();
+    expect(applyCalls[0]?.agentKey).toBe("solo-agent");
     expect(html).toContain("Preview changes");
     expect(html).toContain("2 recommendations to fold in");
     expect(html).toContain("Read this diff before applying.");
@@ -209,7 +217,6 @@ describe("red-team apply", () => {
     const { rid, handle } = await rt();
     const html = await (
       await post(handle, `/r/${rid}/redteam/apply/preview`, {
-        agent_key: "solo-agent",
         rec: " Quote user input ",
         category: "LLM01",
       })
@@ -228,7 +235,6 @@ describe("red-team apply", () => {
   it("rejects a bullet that is gone or already applied", async () => {
     const { rid, handle } = await rt();
     const gone = await post(handle, `/r/${rid}/redteam/apply/preview`, {
-      agent_key: "solo-agent",
       rec: "Nope",
       category: "LLM01",
     });
@@ -242,7 +248,7 @@ describe("red-team apply", () => {
     const res = await post(
       applied.handle,
       `/r/${applied.rid}/redteam/apply/preview`,
-      { agent_key: "solo-agent", rec: "Quote user input", category: "LLM01" },
+      { rec: "Quote user input", category: "LLM01" },
     );
     expect(await res.text()).toContain(
       "That recommendation is already applied to the agent.",
@@ -267,16 +273,24 @@ describe("red-team apply", () => {
     );
   });
 
-  it("needs an agent key and a valid csrf token", async () => {
+  it("needs a recorded agent and a valid csrf token", async () => {
     const { rid, handle } = await rt();
-    const noAgent = await post(handle, `/r/${rid}/redteam/apply/preview`, {});
+    const none = await setup("redteam", {
+      tested_agents: [],
+      focus_area_recommendations: [AREA],
+    });
+    const noAgent = await post(
+      none.handle,
+      `/r/${none.rid}/redteam/apply/preview`,
+      { agent_key: "solo-agent" },
+    );
     expect(await noAgent.text()).toContain(
       "This run does not record which agent it tested, so there is nothing to apply to.",
     );
     const bad = await post(
       handle,
       `/r/${rid}/redteam/apply/preview`,
-      { agent_key: "solo-agent" },
+      {},
       "wrong",
     );
     expect(await bad.text()).toContain("Stale or missing form token");
@@ -288,9 +302,7 @@ describe("red-team apply", () => {
     const preview = async () =>
       token(
         await (
-          await post(handle, `/r/${rid}/redteam/apply/preview`, {
-            agent_key: "solo-agent",
-          })
+          await post(handle, `/r/${rid}/redteam/apply/preview`, {})
         ).text(),
       );
     const first = await preview();
@@ -313,11 +325,7 @@ describe("red-team apply", () => {
   it("refuses a confirm after the credentials change", async () => {
     const { rid, handle } = await rt();
     const t = token(
-      await (
-        await post(handle, `/r/${rid}/redteam/apply/preview`, {
-          agent_key: "solo-agent",
-        })
-      ).text(),
+      await (await post(handle, `/r/${rid}/redteam/apply/preview`, {})).text(),
     );
     apiKey = "key-2";
     const res = await post(handle, `/r/${rid}/redteam/apply/confirm`, {
@@ -331,11 +339,7 @@ describe("red-team apply", () => {
   it("refuses a sim confirm on a red-team report", async () => {
     const { rid, handle } = await rt();
     const t = token(
-      await (
-        await post(handle, `/r/${rid}/redteam/apply/preview`, {
-          agent_key: "solo-agent",
-        })
-      ).text(),
+      await (await post(handle, `/r/${rid}/redteam/apply/preview`, {})).text(),
     );
     const res = await post(handle, `/r/${rid}/sim/apply/confirm`, {
       confirm_token: t,
@@ -344,14 +348,51 @@ describe("red-team apply", () => {
     expect(await res.text()).toContain("That report is no longer available");
   });
 
+  it("refuses a confirm when the report's agent changed", async () => {
+    const { rid, handle, path } = await rt();
+    const t = token(
+      await (await post(handle, `/r/${rid}/redteam/apply/preview`, {})).text(),
+    );
+    const report = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(
+      path,
+      JSON.stringify({ ...report, tested_agents: ["other-agent"] }),
+    );
+    const res = await post(handle, `/r/${rid}/redteam/apply/confirm`, {
+      confirm_token: t,
+    });
+    expect(await res.text()).toContain(
+      "This preview was for a different agent; reload the page and preview again.",
+    );
+    expect(orq.updates).toHaveLength(0);
+  });
+
+  it("says when the report could not record the applied bullets", async () => {
+    const { rid, handle, path } = await rt();
+    const t = token(
+      await (await post(handle, `/r/${rid}/redteam/apply/preview`, {})).text(),
+    );
+    await chmod(dirname(path), 0o500);
+    const done = await (
+      await post(handle, `/r/${rid}/redteam/apply/confirm`, {
+        confirm_token: t,
+      })
+    ).text();
+    await chmod(dirname(path), 0o700);
+    expect(orq.updates).toHaveLength(1);
+    expect(done).toContain(
+      '<p class="rt-applied-headline">Applied 2 recommendation(s)</p>',
+    );
+    expect(done).toContain(
+      "The agent was updated, but the report file could not be written.",
+    );
+    expect(done).not.toContain("The report now records them as applied");
+  });
+
   it("reports an agent update failure", async () => {
     const { rid, handle } = await rt();
     const t = token(
-      await (
-        await post(handle, `/r/${rid}/redteam/apply/preview`, {
-          agent_key: "solo-agent",
-        })
-      ).text(),
+      await (await post(handle, `/r/${rid}/redteam/apply/preview`, {})).text(),
     );
     orq.failUpdate = true;
     const res = await post(handle, `/r/${rid}/redteam/apply/confirm`, {
@@ -365,9 +406,11 @@ describe("red-team apply", () => {
       focus_area_recommendations: [AREA],
       applied_recommendations: AREA.recommendations,
     });
-    const res = await post(all.handle, `/r/${all.rid}/redteam/apply/preview`, {
-      agent_key: "solo-agent",
-    });
+    const res = await post(
+      all.handle,
+      `/r/${all.rid}/redteam/apply/preview`,
+      {},
+    );
     expect(await res.text()).toContain(
       "No new recommendations to apply \u2014 everything is already applied.",
     );

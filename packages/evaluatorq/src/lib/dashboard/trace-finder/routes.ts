@@ -53,6 +53,7 @@ import {
   type DashboardAuth,
   resolveDashboardAuth,
 } from "../auth.js";
+import { htmlResponse as html } from "../http.js";
 import {
   FINDER_EXPORT_REFERENCE_DIR,
   readPrivateFinderReference,
@@ -717,15 +718,6 @@ export class FinderState {
   }
 }
 
-const html = (
-  content: string,
-  status = 200,
-  headers: Record<string, string> = {},
-) =>
-  new Response(content, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8", ...headers },
-  });
 const text = (content: string, status: number) =>
   new Response(content, {
     status,

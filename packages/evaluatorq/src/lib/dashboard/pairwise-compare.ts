@@ -3,6 +3,7 @@ import { esc, kpiCards, pct } from "../common/reports/html-helpers.js";
 import { pyFixed, pyPercent } from "../common/reports/number-format.js";
 import { fleissKappa, kappaLabel, verdict } from "../pairwise-reports/stats.js";
 import type { PairwiseRun } from "../pairwise-run.js";
+import { minuteStamp } from "./format.js";
 import {
   pwSideColour,
   pwSideLabel,
@@ -11,7 +12,7 @@ import {
 import { intervalBar } from "./pairwise-tabs.js";
 import { panel } from "./report-kit.js";
 import { page } from "./shell.js";
-import { errorPage, minuteStamp, resolveRun } from "./sim-compare.js";
+import { errorPage, resolveRun } from "./sim-compare.js";
 import { reportBackLink } from "./view.js";
 
 const MATCH_WARN_BELOW = 0.5;

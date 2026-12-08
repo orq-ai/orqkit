@@ -76,6 +76,7 @@ import {
   verifiedAccountIdentity,
 } from "./auth.js";
 import { camel } from "./facet-picker.js";
+import { htmlResponse as html } from "./http.js";
 import {
   renderCompactEstimate,
   renderEstimate,
@@ -185,12 +186,6 @@ export interface InsightsRouteDeps {
 
 const UPLOADS_UNSUPPORTED =
   "Insights file uploads need macOS or Linux; Windows is not supported yet.";
-
-const html = (body: string, status = 200) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
 
 const json = (
   payload: unknown,

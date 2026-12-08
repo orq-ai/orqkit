@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { exactSum } from "../common/jury.js";
+import { packageVersion } from "../common/package-version.js";
 import { esc, kpiCards } from "../common/reports/html-helpers.js";
 import {
   groupThousands,
@@ -34,21 +31,13 @@ import {
   wilsonInterval,
 } from "../pairwise-reports/stats.js";
 import { type PairwiseEntry, PairwiseRun } from "../pairwise-run.js";
+import { minuteStamp, signed } from "./format.js";
 import { pwSideColour, verdictEyebrow } from "./pairwise-palette.js";
 import { renderPairwiseComparisons, validFocus } from "./pairwise-views.js";
 import { barRows, donut, metaGrid, panel } from "./report-kit.js";
 import { reportTabs } from "./report-tabs.js";
-import { minuteStamp } from "./sim-compare.js";
-
-const PACKAGE_ROOT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "..",
-);
 
 const pct0 = (value: number) => pyPercent(value);
-const signed = (text: string) => (text.startsWith("-") ? text : `+${text}`);
 
 function showAllButton(rid: string, label = "Show all"): string {
   return (
@@ -623,16 +612,6 @@ function passesPerOrdering(run: PairwiseRun): number {
   return seen.length ? Math.max(...seen) + 1 : 1;
 }
 
-export function evaluatorqVersion(): string {
-  try {
-    const parsed = JSON.parse(
-      readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8"),
-    ) as { version?: unknown };
-    if (typeof parsed.version === "string") return parsed.version;
-  } catch {}
-  return "unknown";
-}
-
 function methodHtml(run: PairwiseRun): string {
   let ordering: string;
   if (observedSwap(run)) {
@@ -675,7 +654,7 @@ function config(run: PairwiseRun): string {
     ["Created", minuteStamp(run.createdAt)],
     ["Comparisons", String(run.entries.length)],
   ]);
-  const fingerprint = `Run fingerprint · evaluatorq ${evaluatorqVersion()} · judges: ${panelJudges.join(", ")}`;
+  const fingerprint = `Run fingerprint · evaluatorq ${packageVersion() ?? "unknown"} · judges: ${panelJudges.join(", ")}`;
   return (
     panel("Run configuration", grid) +
     methodHtml(run) +

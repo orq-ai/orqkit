@@ -16,8 +16,9 @@ import {
 } from "../integrations/simulation/reports/sections.js";
 import type { SimulationRun } from "../integrations/simulation/run-store.js";
 import { applyOrAll, parseSelections } from "./filters.js";
+import { pyInt } from "./format.js";
+import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
-import { pyInt } from "./pairwise-views.js";
 import { stableSimulationEntries } from "./report-tabs.js";
 import type { SimulationDashboardEntry } from "./simulation-entities.js";
 import {
@@ -186,12 +187,6 @@ export async function loadRun(
   const [, value] = await loadTypedReport<SimulationRun>(rid, roots, "sim");
   return value;
 }
-
-const htmlResponse = (body: string, status = 200) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
 
 const missing = () => htmlResponse("Report not found.", 404);
 

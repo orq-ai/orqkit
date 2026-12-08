@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
-import { Command } from "commander";
-
-import { DASHBOARD_HELP } from "@orq-ai/evaluatorq/dashboard";
+import { Command, InvalidArgumentError } from "commander";
 
 import { runDashboard } from "../commands/dashboard.js";
 import { evaluate } from "../commands/evaluate.js";
@@ -10,15 +8,7 @@ import { find } from "../commands/find.js";
 import { runInsights } from "../commands/insights.js";
 import { runSessions } from "../commands/sessions.js";
 
-// Python keeps debug logs hidden by default; Bun prints console.debug always.
-if (!process.env.ORQ_DEBUG) console.debug = () => {};
-
 const program = new Command();
-
-// Click exits 2 on usage errors; Commander's default is 1.
-program.exitOverride((err) => {
-  process.exit(err.exitCode === 1 ? 2 : err.exitCode);
-});
 
 program
   .name("orq")
@@ -32,7 +22,8 @@ program
   .action(evaluate);
 
 const integer = (value: string): number => {
-  if (!/^\d+$/.test(value)) throw new Error(`Invalid integer: ${value}`);
+  if (!/^\d+$/.test(value))
+    throw new InvalidArgumentError(`Invalid integer: ${value}`);
   return Number(value);
 };
 const collect = (value: string, previous: string[] = []): string[] => [
@@ -152,9 +143,27 @@ program
   .option("--export <path>", "Write an Insights snapshot")
   .action(runSessions);
 
+// Kept in step with DASHBOARD_HELP so other commands start without loading the dashboard.
+const DASHBOARD_DESCRIPTION = `Launch the dashboard (preview, still in development).
+
+With no PATH the red-team (.evaluatorq/runs/), simulation
+(.evaluatorq/sim-runs/) and pairwise (.evaluatorq/pairwise-runs/)
+run stores are scanned.
+
+With one or more directory PATHs those directories are scanned together,
+e.g. sim runs from one repo next to red team runs from another.
+
+With a file PATH the file's parent directory is scanned so the report
+resolves.  The direct URL for that report is printed so you can open it
+immediately instead of landing on the index listing.`;
+
 program
   .command("dashboard [paths...]")
-  .description(DASHBOARD_HELP)
+  .description(DASHBOARD_DESCRIPTION)
+  // Click exits 2 on usage errors; Commander's default is 1.
+  .exitOverride((err) => {
+    process.exit(err.exitCode === 1 ? 2 : err.exitCode);
+  })
   .option("--host <host>", "Host to bind the dashboard server to")
   .option("-p, --port <port>", "Port for the dashboard server", integer)
   .option("--no-browser", "Start the dashboard without opening a browser")

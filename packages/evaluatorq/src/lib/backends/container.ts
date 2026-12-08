@@ -1,25 +1,17 @@
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, dirname, join, posix, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { z } from "zod/v4";
 
+import { PACKAGE_ROOT, packageVersion } from "../common/package-version.js";
 import {
   isRelativeTo,
   onProcessExit,
   processHooks,
   runExitCleanups,
 } from "../common/process.js";
-
-// src/lib/backends and dist/lib/backends both sit three levels below the package root.
-const PACKAGE_ROOT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "..",
-);
 
 export const CODING_AGENT_BUILD_DIR = join(
   PACKAGE_ROOT,
@@ -28,15 +20,7 @@ export const CODING_AGENT_BUILD_DIR = join(
 );
 
 export function imageTagVersion(): string {
-  let version = "0.0.0.dev0";
-  try {
-    const parsed = JSON.parse(
-      readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8"),
-    ) as {
-      version?: unknown;
-    };
-    if (typeof parsed.version === "string") version = parsed.version;
-  } catch {}
+  const version = packageVersion() ?? "0.0.0.dev0";
   return version.replace(/[^A-Za-z0-9_.-]/g, "-");
 }
 

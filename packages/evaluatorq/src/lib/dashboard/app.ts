@@ -21,6 +21,8 @@ import { type ApplyRouteDeps, applyRoutes } from "./apply-routes.js";
 import { authStatus } from "./auth.js";
 import { compressionInspectorRoutes } from "./compression-inspector.js";
 import { applyOrAll, FILTERS, parseSelections } from "./filters.js";
+import { pyInt } from "./format.js";
+import { htmlResponse as html } from "./http.js";
 import { type InsightsRouteDeps, insightsRoutes } from "./insights-routes.js";
 import { landing, redteamOverview, runRows, simOverview } from "./metrics.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
@@ -29,7 +31,6 @@ import { pairwiseReportTabs } from "./pairwise-tabs.js";
 import {
   pairwiseComparisonRoute,
   pairwiseRowListRoute,
-  pyInt,
 } from "./pairwise-views.js";
 import { redteamReportTabs } from "./redteam-report-tabs.js";
 import {
@@ -73,16 +74,6 @@ import {
 } from "./view.js";
 
 export { defaultRoots };
-
-const html = (
-  body: string,
-  status = 200,
-  headers: Record<string, string> = {},
-) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8", ...headers },
-  });
 
 const text = (body: string, status: number) =>
   new Response(body, {

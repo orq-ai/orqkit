@@ -10,7 +10,6 @@ import {
 } from "../common/apply.js";
 import { defaultRoots, resolve } from "../common/dashboard/library.js";
 import { roleModel } from "../common/model-roles.js";
-import { esc } from "../common/reports/html-helpers.js";
 import { pythonStrip } from "../common/sanitize.js";
 import { applySimulationSuggestions } from "../integrations/simulation/reports/apply.js";
 import type {
@@ -40,6 +39,7 @@ import {
   type DashboardAuth,
   resolveDashboardAuth,
 } from "./auth.js";
+import { htmlResponse as html } from "./http.js";
 import { loadReport, notFoundFragment } from "./redteam-views.js";
 import { requestRejected } from "./security.js";
 import { loadRun } from "./sim-views.js";
@@ -145,12 +145,6 @@ async function defaultCloseClients(clients: ApplyClients): Promise<void> {
     }
   }
 }
-
-const html = (body: string, status = 200) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
 
 const errorDrawer = (message: string) => html(renderErrorDrawer(message));
 
@@ -271,7 +265,7 @@ export function applyRoutes(
       surface: string;
       obj: T | null;
       enableError: string | null;
-      agentDefault: string;
+      agentKey: string;
       narrow: (form: FormData, obj: T) => Narrowed;
       applyFn: ApplyFn;
       alreadyApplied: string[];
@@ -284,8 +278,7 @@ export function applyRoutes(
     const form = (await req.formData()) as unknown as FormData;
     const rejected = requestRejected(req, form);
     if (rejected) return errorDrawer(rejected);
-    const agentKey =
-      pythonStrip(String(form.get("agent_key") ?? "")) || options.agentDefault;
+    const { agentKey } = options;
     if (!agentKey)
       return errorDrawer(
         "This run does not record which agent it tested, so there is nothing to apply to.",
@@ -364,7 +357,7 @@ export function applyRoutes(
         "This preview belongs to a different report; run the preview again.",
       );
     const { agentKey } = entry;
-    if (options.expectedAgent && agentKey !== options.expectedAgent)
+    if (agentKey !== options.expectedAgent)
       return errorDrawer(
         "This preview was for a different agent; reload the page and preview again.",
       );
@@ -421,7 +414,14 @@ export function applyRoutes(
     await closeClients(clients);
     const unrecorded =
       " They will show as pending again, and applying them again would merge them into the agent twice.";
-    const path = await resolve(rid, roots());
+    let path: string | null = null;
+    try {
+      path = await resolve(rid, roots());
+    } catch (error) {
+      console.warn(
+        `apply_ui: could not resolve report path for ${rid}: ${error}`,
+      );
+    }
     let note = "";
     if (path !== null) {
       try {
@@ -430,21 +430,17 @@ export function applyRoutes(
         console.warn(
           `apply_ui: could not record applied recs on ${path}: ${error}`,
         );
-        note = ` The agent was updated, but the report file could not be written.${unrecorded}`;
+        note = `The agent was updated, but the report file could not be written.${unrecorded}`;
       }
     } else {
       console.warn(
         `apply_ui: could not resolve report path for ${rid}; applied recs not recorded`,
       );
-      note = ` The agent was updated, but the report file could not be located.${unrecorded}`;
+      note = `The agent was updated, but the report file could not be located.${unrecorded}`;
     }
-    let body = renderAppliedDrawer(
-      agentKey,
-      recommendations.length,
-      newVersion,
+    return html(
+      renderAppliedDrawer(agentKey, recommendations.length, newVersion, note),
     );
-    if (note) body = body.replace("</p>", `${esc(note)}</p>`);
-    return html(body);
   }
 
   return async (req, url) => {
@@ -468,7 +464,10 @@ export function applyRoutes(
             report !== null && report.testedAgents.length > 1
               ? "Applying recommendations is available for single-agent runs; this run compared several agents."
               : null,
-          agentDefault: "",
+          agentKey:
+            report?.testedAgents.length === 1
+              ? (report.testedAgents[0] ?? "")
+              : "",
           narrow: rtNarrow,
           applyFn: applyRedteam,
           alreadyApplied: report ? [...report.appliedRecommendations] : [],
@@ -499,7 +498,7 @@ export function applyRoutes(
           run !== null && isSimApplyEnabled(run)
             ? null
             : "Applying suggestions needs a run that targeted an orq agent.",
-        agentDefault: run?.target ?? "",
+        agentKey: run?.target ?? "",
         narrow: simNarrow,
         applyFn: applySim,
         alreadyApplied: run ? [...run.appliedSuggestions] : [],
