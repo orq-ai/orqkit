@@ -5,7 +5,8 @@ import type {
   RedTeamResult,
 } from "../redteam/reports/models.js";
 import { applyOrAll, parseSelections } from "./filters.js";
-import { pyInt } from "./pairwise-views.js";
+import { pyInt } from "./format.js";
+import { htmlResponse } from "./http.js";
 import { renderAgentHeatmap, renderBreakdown } from "./redteam-charts.js";
 import {
   renderAttackFragment,
@@ -22,12 +23,6 @@ export async function loadReport(
 
 export const notFoundFragment = (message: string): string =>
   `<div class="rt-view-error"><p>${esc(message)}</p></div>`;
-
-const htmlResponse = (body: string, status = 200) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
 
 const missing = (rid: string) =>
   htmlResponse(notFoundFragment(`Report ${rid} not found`), 404);

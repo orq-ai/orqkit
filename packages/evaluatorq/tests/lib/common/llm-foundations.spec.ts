@@ -19,7 +19,6 @@ import { getField } from "../../../src/lib/common/fields.js";
 import {
   clientRoutesThroughOrq,
   MissingLLMCredentialsError,
-  orqBaseUrl,
   resolveLlmClient,
   resolveResultsBaseUrl,
 } from "../../../src/lib/common/llm-client.js";
@@ -63,6 +62,7 @@ import {
   threadBodyParam,
   warnOnce,
 } from "../../../src/lib/common/thread-context.js";
+import { resolveOrqHost } from "../../../src/lib/orq-host.js";
 
 const MANAGED = [
   "ORQ_API_KEY",
@@ -435,7 +435,7 @@ describe("llm client", () => {
 
   test("results host follows an Orq routed client only", () => {
     process.env.ORQ_BASE_URL = "https://env.orq.ai/";
-    expect(orqBaseUrl()).toBe("https://env.orq.ai");
+    expect(resolveOrqHost()).toBe("https://env.orq.ai");
     expect(resolveResultsBaseUrl({ baseURL: "https://stage/v3/router/" })).toBe(
       "https://stage",
     );
@@ -464,6 +464,29 @@ describe("model roles", () => {
   test("falls back to the built-in", () => {
     expect(roleModel("fast")).toBe("openai/gpt-6-luna");
     expect(roleSource("fast")).toBe("default");
+  });
+
+  test("using a built-in default warns once per role", () => {
+    const roles = new URL(
+      "../../../src/lib/common/model-roles.ts",
+      import.meta.url,
+    ).pathname;
+    const run = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `const { roleModel, roleSource } = await import(${JSON.stringify(roles)});
+roleSource("smart"); roleModel("smart"); roleModel("smart");`,
+      ],
+      env: {
+        PATH: process.env.PATH ?? "",
+        EVALUATORQ_DASHBOARD_SETTINGS: join(dir, "absent.json"),
+      },
+    });
+    const lines = run.stderr.toString().trim().split("\n");
+    expect(lines).toEqual([
+      "No smart model configured; using the built-in openai/gpt-6-sol. Set EVALUATORQ_SMART_MODEL or pass a model to choose one.",
+    ]);
   });
 
   test("precedence walks flag, legacy env, task setting, env, role setting", () => {
@@ -565,7 +588,9 @@ test("proxy routing requires an explicit host only for platform operations", asy
   try {
     const resolved = await resolveLlmClient();
     expect(resolved.client.baseURL).toBe("https://proxy.example/custom");
-    expect(() => orqBaseUrl()).toThrow("set ORQ_BASE_URL explicitly");
+    expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
+      "set ORQ_BASE_URL explicitly",
+    );
     expect(() => resolveResultsBaseUrl(resolved.client)).toThrow(
       "set ORQ_BASE_URL explicitly",
     );

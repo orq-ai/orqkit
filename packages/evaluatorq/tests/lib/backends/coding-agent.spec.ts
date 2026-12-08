@@ -469,7 +469,7 @@ describe("workdir and configuration", () => {
       container: { allowPrivilegeEscalation: true },
     });
     expect(String(warn.mock.calls[0]?.[0])).toContain(
-      "allow_privilege_escalation=True",
+      "allowPrivilegeEscalation drops no-new-privileges",
     );
   });
 

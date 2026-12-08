@@ -3,7 +3,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { BadParameter } from "../../src/lib/common/cli-config.js";
+import { BadParameter } from "../../src/lib/common/errors.js";
 import {
   executeSimFromTraces,
   executeSimGenerate,

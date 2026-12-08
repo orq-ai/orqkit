@@ -2,14 +2,10 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
-import { connect } from "node:net";
 import { join } from "node:path";
 
 import { serveDashboard } from "./app.js";
 import type { FinderState } from "./trace-finder/routes.js";
-
-export const ROOTS_ENV = "EVALUATORQ_DASHBOARD_ROOTS";
-export const BROWSER_NONCE_ENV = "EVALUATORQ_DASHBOARD_LAUNCH_NONCE";
 
 export function loadLocalEnv(cwd = process.cwd()): void {
   const path = join(cwd, ".env");
@@ -104,7 +100,6 @@ export function browserHost(host: string): string {
 }
 
 export interface LaunchDeps {
-  canConnect: (host: string, port: number) => Promise<boolean>;
   fetchText: (url: string) => Promise<string>;
   openUrl: (url: string) => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;
@@ -112,17 +107,6 @@ export interface LaunchDeps {
 }
 
 const defaultDeps: LaunchDeps = {
-  canConnect: (host, port) =>
-    new Promise((done) => {
-      const socket = connect({ host, port, timeout: 200 });
-      const finish = (ok: boolean) => {
-        socket.destroy();
-        done(ok);
-      };
-      socket.once("connect", () => finish(true));
-      socket.once("error", () => finish(false));
-      socket.once("timeout", () => finish(false));
-    }),
   fetchText: async (url) =>
     (await fetch(url, { signal: AbortSignal.timeout(200) })).text(),
   openUrl: (url) =>
@@ -148,7 +132,7 @@ export async function openBrowserWhenReady(
   host: string,
   port: number,
   stop: AbortSignal,
-  nonce: string | null = null,
+  nonce: string,
   deps: Partial<LaunchDeps> = {},
 ): Promise<void> {
   const d = { ...defaultDeps, ...deps };
@@ -159,11 +143,7 @@ export async function openBrowserWhenReady(
     await d.sleep(100);
     if (stop.aborted) return;
     try {
-      if (nonce === null) {
-        if (!(await d.canConnect(target, port))) continue;
-      } else if ((await d.fetchText(`${url}_dashboard-ready`)) !== nonce) {
-        continue;
-      }
+      if ((await d.fetchText(`${url}_dashboard-ready`)) !== nonce) continue;
     } catch {
       continue;
     }
@@ -181,24 +161,6 @@ export async function openBrowserWhenReady(
   d.warn(
     `Dashboard did not become ready for browser launch; open ${url} when it starts`,
   );
-}
-
-export function buildServerFromEnv(
-  options: { host?: string; port?: number; finder?: FinderState | null } = {},
-  start: (
-    options: Parameters<typeof serveDashboard>[0],
-  ) => Server | Promise<Server> = serveDashboard,
-): Server | Promise<Server> {
-  loadLocalEnv();
-  const raw = process.env[ROOTS_ENV];
-  const roots = raw ? (JSON.parse(raw) as string[]) : null;
-  return start({
-    roots,
-    host: options.host,
-    port: options.port,
-    finder: options.finder ?? null,
-    readyNonce: process.env[BROWSER_NONCE_ENV] || null,
-  });
 }
 
 export async function serve(
@@ -238,7 +200,7 @@ export async function serve(
   const address = server.address();
   const actualPort =
     typeof address === "object" && address !== null ? address.port : port;
-  const browser = openBrowser
+  const browser = nonce
     ? openBrowserWhenReady(host, actualPort, controller.signal, nonce, d)
     : null;
   const stop = () => {

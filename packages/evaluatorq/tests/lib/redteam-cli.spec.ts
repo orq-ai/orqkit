@@ -3,11 +3,9 @@ import { mkdir, mkdtemp, readFile, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import {
-  applyModelFlags,
-  BadParameter,
-} from "../../src/lib/common/cli-config.js";
+import { applyModelFlags } from "../../src/lib/common/cli-config.js";
 import { reportId } from "../../src/lib/common/dashboard/library.js";
+import { BadParameter } from "../../src/lib/common/errors.js";
 import { PYTHON_CLI_SCHEMAS } from "../../src/lib/common/python-cli-schemas.js";
 import { fromPythonKeys } from "../../src/lib/common/python-json.js";
 import {
@@ -135,7 +133,7 @@ describe("eq redteam run matches Python", () => {
       import { executeRedteamRun } from ${JSON.stringify(join(source, "redteam/cli.ts"))};
       import { RedTeamReport } from ${JSON.stringify(join(source, "redteam/reports/models.ts"))};
       import { fromPythonKeys } from ${JSON.stringify(join(source, "common/python-json.ts"))};
-      import { executeChatCompletion, resetReasoningRejectors } from ${JSON.stringify(join(source, "common/llm-call.ts"))};
+      import { executeChatCompletion } from ${JSON.stringify(join(source, "common/llm-call.ts"))};
       import { logStructuredUsage } from ${JSON.stringify(join(source, "common/structured-output.ts"))};
       import { sendResultsToOrq } from ${JSON.stringify(join(source, "send-results.ts"))};
       const fixture = await Bun.file(${JSON.stringify(join(import.meta.dir, "fixtures/redteam-cli-python-goldens.json"))}).json();
@@ -145,7 +143,6 @@ describe("eq redteam run matches Python", () => {
         if (calls++ === 0) throw Object.assign(new Error("reasoning_effort is not supported"), { status: 400 });
         return { choices: [{ message: { content: "ok" }, finish_reason: "stop" }] };
       } } } };
-      resetReasoningRejectors();
       const code = await executeRedteamRun({ target: ["agent:x"], json: true, yes: true }, {
         print: line => console.log(line),
         printError: line => console.error(line),

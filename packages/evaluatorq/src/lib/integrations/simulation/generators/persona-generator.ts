@@ -6,6 +6,7 @@
 
 import type OpenAI from "openai";
 
+import { tokenBudgetForItems } from "../../../common/structured-output.js";
 import {
   addUsage,
   type LLMCallConfig,
@@ -14,13 +15,13 @@ import {
 import { createRouterClient } from "../client.js";
 import { resolveSimLlmConfig, simRoleConfig } from "../config.js";
 import { PersonaSchema } from "../contract-schemas.js";
+import { resolveLLMMaxTokens } from "../defaults.js";
 import { withSimulationSpan } from "../tracing.js";
 import type { CommunicationStyle, Persona } from "../types.js";
 import { delimit } from "../utils/sanitize.js";
 import {
   requestJsonList,
   SimulationGenerationError,
-  tokenBudgetForItems,
 } from "./structured-call.js";
 
 // Temperature settings for different generation modes
@@ -28,7 +29,10 @@ const TEMPERATURE_CREATIVE = 0.8;
 const TEMPERATURE_BALANCED = 0.7;
 
 const personaTokenBudget = (numPersonas: number) =>
-  tokenBudgetForItems(numPersonas, 600, 4000);
+  tokenBudgetForItems(numPersonas, {
+    perItem: 600,
+    minimum: resolveLLMMaxTokens(),
+  });
 
 const PERSONA_ITEM_SCHEMA = PersonaSchema;
 

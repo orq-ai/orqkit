@@ -27,6 +27,7 @@ import {
   type DashboardAuth,
   resolveDashboardAuth as resolveAuth,
 } from "./auth.js";
+import { htmlResponse as html } from "./http.js";
 import { catalogueClient } from "./model-choices.js";
 import {
   discoverOauthScopes as discoverScopes,
@@ -98,12 +99,6 @@ export function settingsValues(settings: DashboardSettings): Row {
     ]),
   );
 }
-
-const html = (body: string, status = 200) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
 
 const settingsPage = async (body: string, status = 200) =>
   html(await page("Settings", body, { activeNav: "settings" }), status);

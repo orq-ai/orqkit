@@ -1,4 +1,3 @@
-export * from "./lib/backends/index.js";
 export {
   type Aggregator,
   type AggregatorName,
@@ -47,7 +46,6 @@ export * from "./lib/integrations/openresponses/index.js";
 export { job } from "./lib/job-helper.js";
 export { getPreset, JuryPreset, PRESETS } from "./lib/jury-presets.js";
 export {
-  DEFAULT_JUDGE_MODEL,
   DEFAULT_JURY_MAX_TOKENS,
   DEFAULT_PAIRWISE_CRITERIA,
   type JudgeAssignment,

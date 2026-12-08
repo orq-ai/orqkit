@@ -26,7 +26,10 @@ const { reportId } = await import(
 const { createDashboardHandler } = await import(
   "../../../src/lib/dashboard/app.js"
 );
-const { evaluatorqVersion, pairwiseReportTabs, withEntries } = await import(
+const { packageVersion } = await import(
+  "../../../src/lib/common/package-version.js"
+);
+const { pairwiseReportTabs, withEntries } = await import(
   "../../../src/lib/dashboard/pairwise-tabs.js"
 );
 const { trustSignals, verdict } = await import(
@@ -105,7 +108,10 @@ describe("golden parity with Python pairwise_report_tabs", () => {
         heroActionsHtml: c.opts.hero_actions_html,
       });
       expect(
-        html.replace(`evaluatorq ${evaluatorqVersion()}`, "evaluatorq VERSION"),
+        html.replace(
+          `evaluatorq ${packageVersion() ?? "unknown"}`,
+          "evaluatorq VERSION",
+        ),
       ).toBe(c.html);
     });
 });

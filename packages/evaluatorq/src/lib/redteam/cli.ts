@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import {
-  BadParameter,
   type ConfigModel,
   echoJson,
   type Flag,
@@ -17,6 +16,7 @@ import {
 } from "../common/cli-confirm.js";
 import { manifestCardId, reportId } from "../common/dashboard/library.js";
 import { envRaw } from "../common/env-config.js";
+import { BadParameter } from "../common/errors.js";
 import { PYTHON_CLI_SCHEMAS } from "../common/python-cli-schemas.js";
 import { pythonJsonDumps } from "../common/python-json.js";
 import { ReplayError } from "../common/replay.js";

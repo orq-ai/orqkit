@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { BadParameter } from "../../common/cli-config.js";
+import { BadParameter } from "../../common/errors.js";
 import {
   checkLlmParallelism,
   llmConcurrencyLimit,

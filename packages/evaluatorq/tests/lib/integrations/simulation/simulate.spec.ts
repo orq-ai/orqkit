@@ -332,12 +332,20 @@ describe("simulate", () => {
       judge: () => finishTurn(audited(true)),
     });
 
-    await simulate({
-      evaluationName: "upload",
-      client,
-      datapoints: [datapoint("a")],
-      targetCallback: async () => "reply",
-    });
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await simulate({
+        evaluationName: "upload",
+        client,
+        datapoints: [datapoint("a")],
+        targetCallback: async () => "reply",
+      });
+      expect(String(log.mock.calls[0]?.[0])).toContain(
+        'Uploading simulation transcripts to https://my.orq.ai as experiment "upload"',
+      );
+    } finally {
+      log.mockRestore();
+    }
 
     expect(fetchSpy).toHaveBeenCalled();
     const [, init] = fetchSpy.mock.calls.find((call) =>

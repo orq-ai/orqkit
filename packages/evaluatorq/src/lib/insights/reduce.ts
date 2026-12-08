@@ -1,4 +1,4 @@
-import { UMAP } from "umap-js";
+import { cosineSimilarity } from "../common/vectors.js";
 
 function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -22,17 +22,7 @@ function finiteMatrix(
 }
 
 function cosineDistance(a: number[], b: number[]): number {
-  let dot = 0,
-    aNorm = 0,
-    bNorm = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] as number,
-      y = b[i] as number;
-    dot += x * y;
-    aNorm += x * x;
-    bNorm += y * y;
-  }
-  return 1 - dot / Math.sqrt(aNorm * bNorm);
+  return 1 - cosineSimilarity(a, b);
 }
 
 async function fit(
@@ -43,6 +33,9 @@ async function fit(
   onError?: (message: string) => void,
 ): Promise<number[][] | null> {
   try {
+    const { UMAP } = await import("umap-js").catch(() => {
+      throw new Error("umap-js is not installed; add it to draw Insights maps");
+    });
     const model = new UMAP({
       nComponents: dimensions,
       nNeighbors: Math.min(15, rows.length - 1),

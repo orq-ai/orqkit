@@ -1,13 +1,13 @@
-import {
-  type DashboardArguments,
-  executeDashboard,
-} from "@orq-ai/evaluatorq/dashboard";
+import type { DashboardArguments } from "@orq-ai/evaluatorq/dashboard";
 
 export async function runDashboard(
   paths: string[],
   options: Omit<DashboardArguments, "paths"> & { browser?: boolean },
 ): Promise<void> {
+  // Python keeps debug logs hidden by default; Bun prints console.debug always.
+  if (!process.env.ORQ_DEBUG) console.debug = () => {};
   try {
+    const { executeDashboard } = await import("@orq-ai/evaluatorq/dashboard");
     const { browser, ...rest } = options;
     const code = await executeDashboard(
       { ...rest, paths, noBrowser: browser === false },

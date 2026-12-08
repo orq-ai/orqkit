@@ -177,7 +177,6 @@ export {
   sanitiseRunName,
 } from "./run-store.js";
 export type {
-  RunBatchParams,
   RunParams,
   SimulationJudge,
   SimulationRunnerConfig,

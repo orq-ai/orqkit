@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { BadParameter } from "../../src/lib/common/cli-config.js";
 import { reportId } from "../../src/lib/common/dashboard/library.js";
+import { BadParameter } from "../../src/lib/common/errors.js";
 import {
   executeSimRuns,
   executeSimSchema,

@@ -18,6 +18,8 @@ import { codepointCompare } from "../common/sanitize.js";
 import type { ReportResult } from "../integrations/simulation/reports/helpers.js";
 import { simulationIndividualEntries } from "../integrations/simulation/reports/sections.js";
 import type { SimulationRun } from "../integrations/simulation/run-store.js";
+import { minuteStamp, pyInt, signed } from "./format.js";
+import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
 import { page } from "./shell.js";
 import { panel, reportBackLink } from "./view.js";
@@ -51,9 +53,6 @@ export function kpiDelta(row: KpiRow): number | null {
 
 const mean = (values: readonly number[]): number | null =>
   values.length ? compensatedSum(values) / values.length : null;
-
-const signed = (text: string): string =>
-  text.startsWith("-") ? text : `+${text}`;
 
 function counter(entries: readonly SimCompareEntry[]): Map<string, number> {
   const counts = new Map<string, number>();
@@ -448,9 +447,6 @@ export async function renderCompareTranscript(
   );
 }
 
-export const minuteStamp = (iso: string): string =>
-  `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
-
 function hero(
   runA: SimulationRun,
   runB: SimulationRun,
@@ -520,12 +516,6 @@ export async function resolveRun<T = unknown>(
   return loadTypedReport<T>(rid, roots, surface);
 }
 
-const htmlResponse = (body: string, status = 200): Response =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
-
 export async function errorPage(
   message: string,
   status: number,
@@ -575,8 +565,6 @@ export async function compareSimRoute(
   );
 }
 
-const PY_INT = /^\s*[+-]?\d(?:_?\d)*\s*$/;
-
 export async function compareSimTranscriptRoute(
   query: URLSearchParams,
   roots: readonly string[],
@@ -585,13 +573,13 @@ export async function compareSimTranscriptRoute(
   const ridB = query.get("b") || "";
   const rawA = query.get("ia") ?? "";
   const rawB = query.get("ib") ?? "";
-  if (!PY_INT.test(rawA) || !PY_INT.test(rawB))
+  const ia = pyInt(rawA);
+  const ib = pyInt(rawB);
+  if (ia === null || ib === null)
     return htmlResponse(
       '<p class="sim-empty">Invalid conversation index.</p>',
       400,
     );
-  const ia = Number(rawA.trim().replaceAll("_", ""));
-  const ib = Number(rawB.trim().replaceAll("_", ""));
   const [statusA, runA] = await resolveRun<SimulationRun>(ridA, roots, "sim");
   const [statusB, runB] = await resolveRun<SimulationRun>(ridB, roots, "sim");
   if (statusA === "error" || statusB === "error")

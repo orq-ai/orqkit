@@ -18,6 +18,7 @@ import {
   serializedQuestionChars,
   type ToolCallRecord,
 } from "../common/model-input.js";
+import { isRecord as record } from "../common/records.js";
 import { scrubKnownSecrets } from "../common/redact.js";
 import { pythonString, pythonStrip } from "../common/sanitize.js";
 import {
@@ -35,8 +36,6 @@ import {
 } from "../trace-finder/projection.js";
 
 type Row = Record<string, unknown>;
-const record = (value: unknown): value is Row =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 export function callName(call: Row): string {
   const name = record(call.function) ? call.function.name : call.name;
   return typeof name === "string" && name ? name : "(unnamed)";

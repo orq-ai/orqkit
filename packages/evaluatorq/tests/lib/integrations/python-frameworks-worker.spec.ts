@@ -16,11 +16,11 @@ test("the real worker imports a cwd or file factory without exposing app stdout 
       join(modules, "evaluatorq", "integrations", "crewai_integration"),
       { recursive: true },
     );
-    for (const path of [
-      "evaluatorq/__init__.py",
-      "evaluatorq/integrations/__init__.py",
-    ])
-      await writeFile(join(modules, path), "");
+    await writeFile(
+      join(modules, "evaluatorq/__init__.py"),
+      '__version__ = "1.85.0"\n',
+    );
+    await writeFile(join(modules, "evaluatorq/integrations/__init__.py"), "");
     await writeFile(
       join(modules, "crewai.py"),
       `import os

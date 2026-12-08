@@ -3,6 +3,8 @@ import {
   type InsightsCommandArguments,
 } from "@orq-ai/evaluatorq/insights";
 
+import { reportFailure } from "./failure.js";
+
 export async function runInsights(
   options: InsightsCommandArguments,
 ): Promise<void> {
@@ -12,7 +14,6 @@ export async function runInsights(
     });
     if (code) process.exitCode = code;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
+    reportFailure(error);
   }
 }

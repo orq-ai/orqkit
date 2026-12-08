@@ -9,13 +9,13 @@ import {
 import { dirname, extname, join, sep } from "node:path";
 
 import {
-  BadParameter,
   type Flag,
   flag,
   jsonFlag,
   resolveConfig,
 } from "../../common/cli-config.js";
 import { confirmCliRun, shouldSkipConfirm } from "../../common/cli-confirm.js";
+import { BadParameter } from "../../common/errors.js";
 import { parseJsonOrValue } from "../../common/messages.js";
 import { roleModel } from "../../common/model-roles.js";
 import { readManifest } from "../../common/run-manifest.js";

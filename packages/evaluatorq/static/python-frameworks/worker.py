@@ -21,6 +21,8 @@ class ProtocolError(Exception):
     pass
 
 
+PROTOCOL = 1
+
 def write(payload):
     line = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n"
     if len(line.encode("utf-8")) > MAX_LINE_BYTES:
@@ -141,6 +143,8 @@ async def main():
                         raise ProtocolError("Python worker is already initialized")
                     target, contracts = await initialize(params)
                     result = {
+                        "protocol": PROTOCOL,
+                        "evaluatorq_version": getattr(importlib.import_module("evaluatorq"), "__version__", ""),
                         "history_mode": target.history_mode.value,
                         "memory_entity_id": target.memory_entity_id,
                     }

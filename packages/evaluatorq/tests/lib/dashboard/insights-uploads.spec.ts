@@ -55,15 +55,17 @@ afterEach(() => {
 });
 
 test("validate accepts a documents-only snapshot and rejects an empty one", () => {
-  expect(validateUpload(bytes(goldens.snapshot_documents))).toBe("snapshot");
+  expect(validateUpload(bytes(goldens.snapshot_documents)).kind).toBe(
+    "snapshot",
+  );
   expect(() => validateUpload(bytes(goldens.snapshot_empty))).toThrow(
     "contains no traces",
   );
 });
 
 test("validate classifies by content and rejects invalid bodies", () => {
-  expect(validateUpload(bytes(goldens.export_one))).toBe("finder");
-  expect(validateUpload(bytes(goldens.snapshot_one))).toBe("snapshot");
+  expect(validateUpload(bytes(goldens.export_one)).kind).toBe("finder");
+  expect(validateUpload(bytes(goldens.snapshot_one)).kind).toBe("snapshot");
   for (const body of ["{}", "[1]", "not json", '{"traces": []}'])
     expect(() => validateUpload(Buffer.from(body))).toThrow();
   expect(() => validateUpload(Buffer.from("{}"))).toThrow(
@@ -85,6 +87,10 @@ test("a Finder export over 10 MiB is too large while a snapshot keeps the 100 MB
   expect(() => validateUpload(pad(goldens.export_one))).toThrow(
     "10 MiB size limit",
   );
+  const unparsable = Buffer.alloc(MAX_FINDER_EXPORT_BYTES + 1, "x");
+  expect(() => validateUpload(unparsable, "finder")).toThrow(
+    UploadTooLargeError,
+  );
   const snapshot = pad(goldens.snapshot_one);
   const stored = await storeUpload(root, snapshot, "snapshot");
   expect(readFileSync(stored).equals(snapshot)).toBe(true);
@@ -93,8 +99,11 @@ test("a Finder export over 10 MiB is too large while a snapshot keeps the 100 MB
 test("receive rejects a body over 100 MB before validation", async () => {
   const large = new Blob([new Uint8Array(100 * 1024 * 1024 + 1)]);
   await expect(receiveUpload(large)).rejects.toThrow(UploadTooLargeError);
-  const [kind] = await receiveUpload(new Blob([bytes(goldens.export_one)]));
+  const [kind, , count] = await receiveUpload(
+    new Blob([bytes(goldens.export_one)]),
+  );
   expect(kind).toBe("finder");
+  expect(count).toBe(1);
 });
 
 test("store writes private files and display metadata", async () => {

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { BadParameter } from "./errors.js";
 import {
   addCliModels,
   exportCliModels,
@@ -18,22 +19,6 @@ export const MODEL_OPTION_NOTE =
 
 export function examples(...lines: string[]): string {
   return ["Examples", ...lines].join("\n");
-}
-
-export class BadParameter extends Error {
-  constructor(
-    message: string,
-    readonly paramHint: string | null = null,
-  ) {
-    super(message);
-    this.name = "BadParameter";
-  }
-
-  render(): string {
-    return this.paramHint
-      ? `Error: Invalid value for ${this.paramHint}: ${this.message}`
-      : `Error: Invalid value: ${this.message}`;
-  }
 }
 
 export interface Flag {

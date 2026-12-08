@@ -7,7 +7,6 @@ import type { AgentResponseRequest } from "@orq-ai/node/models/components/agentr
 
 import { envRaw } from "../../common/env-config.js";
 import { getField } from "../../common/fields.js";
-import { orqServerUrl } from "../../common/orq-client.js";
 import { extractStatusCode } from "../../common/target-call.js";
 import {
   pipelineMetadataParam,
@@ -36,6 +35,7 @@ import {
   toolCallOutputItem,
   UsageSchema,
 } from "../../contracts.js";
+import { resolveOrqHost } from "../../orq-host.js";
 import { PIPELINE_CONFIG } from "../config.js";
 import { TargetKind } from "../contracts.js";
 import { BackendError, CredentialError } from "../exceptions.js";
@@ -85,7 +85,7 @@ async function createOrqClient(options: OrqBackendOptions): Promise<Orq> {
   }
   return new sdk.Orq({
     apiKey,
-    serverURL: orqServerUrl(),
+    serverURL: resolveOrqHost(),
     timeoutMs: options.timeoutMs || PIPELINE_CONFIG.targetAgentTimeoutMs,
     retryConfig: orqRetryConfig(
       options.retryCount ?? PIPELINE_CONFIG.retryCount,

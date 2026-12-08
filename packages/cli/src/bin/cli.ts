@@ -2,8 +2,6 @@
 
 import { Command, InvalidArgumentError } from "commander";
 
-import { DASHBOARD_HELP } from "@orq-ai/evaluatorq/dashboard";
-
 import { runDashboard } from "../commands/dashboard.js";
 import { evaluate } from "../commands/evaluate.js";
 import { find } from "../commands/find.js";
@@ -29,17 +27,7 @@ import {
   runSimValidateDataset,
 } from "../commands/sim.js";
 
-// Python keeps debug logs hidden by default; Bun prints console.debug always.
-console.debug = process.env.ORQ_DEBUG
-  ? (...args) => console.error(...args)
-  : () => {};
-
 const program = new Command();
-
-// Click exits 2 on usage errors; Commander's default is 1.
-program.exitOverride((err) => {
-  process.exit(err.exitCode === 1 ? 2 : err.exitCode);
-});
 
 program
   .name("orq")
@@ -80,6 +68,9 @@ const positiveInteger = (value: string): number => {
   if (parsed < 1) throw new InvalidArgumentError("Must be at least 1");
   return parsed;
 };
+// Click exits 2 on usage errors; Commander's default is 1. Subcommands inherit this.
+const clickUsageExit = (err: { exitCode: number }): never =>
+  process.exit(err.exitCode === 1 ? 2 : err.exitCode);
 const collect = (value: string, previous: string[] = []): string[] => [
   ...previous,
   value,
@@ -197,9 +188,24 @@ program
   .option("--export <path>", "Write an Insights snapshot")
   .action(runSessions);
 
+// Kept in step with DASHBOARD_HELP so other commands start without loading the dashboard.
+const DASHBOARD_DESCRIPTION = `Launch the dashboard (preview, still in development).
+
+With no PATH the red-team (.evaluatorq/runs/), simulation
+(.evaluatorq/sim-runs/) and pairwise (.evaluatorq/pairwise-runs/)
+run stores are scanned.
+
+With one or more directory PATHs those directories are scanned together,
+e.g. sim runs from one repo next to red team runs from another.
+
+With a file PATH the file's parent directory is scanned so the report
+resolves.  The direct URL for that report is printed so you can open it
+immediately instead of landing on the index listing.`;
+
 program
   .command("dashboard [paths...]")
-  .description(DASHBOARD_HELP)
+  .description(DASHBOARD_DESCRIPTION)
+  .exitOverride(clickUsageExit)
   .option("--host <host>", "Host to bind the dashboard server to")
   .option("-p, --port <port>", "Port for the dashboard server", integer)
   .option("--no-browser", "Start the dashboard without opening a browser")
@@ -231,7 +237,8 @@ const count = (_value: string, previous = 0): number => previous + 1;
 
 const redteam = program
   .command("redteam")
-  .description("Red teaming CLI for evaluatorq.");
+  .description("Red teaming CLI for evaluatorq.")
+  .exitOverride(clickUsageExit);
 
 redteam
   .command("run")
@@ -340,7 +347,10 @@ redteam
   .option("--json", "Emit runs as a JSON array on stdout")
   .action(runRedteamRuns);
 
-const sim = program.command("sim").description("Agent simulation pipeline.");
+const sim = program
+  .command("sim")
+  .description("Agent simulation pipeline.")
+  .exitOverride(clickUsageExit);
 
 sim
   .command("schema")

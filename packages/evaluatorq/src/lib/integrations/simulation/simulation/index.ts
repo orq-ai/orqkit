@@ -20,7 +20,7 @@ import {
   startManifest,
 } from "../../../common/run-manifest.js";
 import { sumStructuredUsage } from "../../../common/structured-output.js";
-import { extractStatusCode } from "../../../common/target-call.js";
+import { isAuthFailure } from "../../../common/target-call.js";
 import {
   buildThreadId,
   conversationThread,
@@ -29,7 +29,7 @@ import {
 } from "../../../common/thread-context.js";
 import type { AgentTarget, LLMCallConfig, Usage } from "../../../contracts.js";
 import { evaluatorq } from "../../../evaluatorq.js";
-import { configuredOrqHost } from "../../../orq-host.js";
+import { resolveOrqHost } from "../../../orq-host.js";
 import { flushTracing, initTracingIfNeeded } from "../../../tracing/setup.js";
 import type { DataPoint, Evaluator, Job, Output } from "../../../types.js";
 import { OrqResponsesTarget } from "../../openresponses/target.js";
@@ -180,8 +180,7 @@ export interface SimulateParams {
 export async function simulate(
   params: SimulateParams,
 ): Promise<SimulationResult[]> {
-  if (params.uploadResults !== false && process.env.ORQ_API_KEY)
-    configuredOrqHost();
+  const orqHost = uploadHost(params.uploadResults);
   // Initialize OTel tracing (no-op if already initialized or not configured)
   await initTracingIfNeeded();
 
@@ -197,7 +196,7 @@ export async function simulate(
           },
           (pipelineSpan) =>
             withSimulationSession(params, "simulate", (session) =>
-              _simulateCore(params, pipelineSpan, undefined, session),
+              _simulateCore(params, pipelineSpan, undefined, session, orqHost),
             ),
         ),
       ),
@@ -212,11 +211,18 @@ export async function simulate(
 // Core simulation logic (shared by simulate and generateAndSimulate)
 // ---------------------------------------------------------------------------
 
+function uploadHost(uploadResults: boolean | undefined): string | undefined {
+  return uploadResults !== false && process.env.ORQ_API_KEY
+    ? resolveOrqHost({ legacyRouter: true })
+    : undefined;
+}
+
 async function _simulateCore(
   params: SimulateParams,
   pipelineSpan: import("@opentelemetry/api").Span | undefined,
   generationUsage?: Usage | null,
   session?: SimulationSession,
+  orqHost?: string,
 ): Promise<SimulationResult[]> {
   const {
     evaluationName: suppliedName,
@@ -471,7 +477,7 @@ async function _simulateCore(
         ),
       );
     } catch (error) {
-      if ([401, 403].includes(extractStatusCode(error) ?? 0)) {
+      if (isAuthFailure(error)) {
         fatalError ??= error;
         abort.abort(error);
       }
@@ -538,6 +544,11 @@ async function _simulateCore(
   let cleanupError: unknown;
   let primaryFailed = false;
   let cleanupFailed = false;
+  if (orqHost) {
+    console.log(
+      `Uploading simulation transcripts to ${orqHost} as experiment "${evaluationName}". Pass uploadResults: false to keep them local.`,
+    );
+  }
   try {
     const eqResults = await evaluatorq(evaluationName, {
       data: rows,
@@ -548,6 +559,7 @@ async function _simulateCore(
       description,
       path,
       sendResults: uploadResults,
+      baseUrl: orqHost,
       onResultsUploaded: (url) => {
         experimentUrl = url;
       },
@@ -836,8 +848,7 @@ export interface GenerateAndSimulateParams
 export async function generateAndSimulate(
   params: GenerateAndSimulateParams,
 ): Promise<SimulationResult[]> {
-  if (params.uploadResults !== false && process.env.ORQ_API_KEY)
-    configuredOrqHost();
+  const orqHost = uploadHost(params.uploadResults);
   // Initialize tracing early so generation spans are captured
   await initTracingIfNeeded();
 
@@ -961,6 +972,7 @@ export async function generateAndSimulate(
                     firstMessageUsage,
                   ]),
                   session,
+                  orqHost,
                 );
               } catch (error) {
                 if (!generationEnded)

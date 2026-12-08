@@ -31,12 +31,10 @@ import {
   heartbeatOnce,
   isolationBreakingFlags,
   LIVE_CONTAINERS,
-  makeSignalHandler,
   pidAlive,
   pyRepr,
   rawEnvironmentFlags,
   register,
-  registerProcessCleanup,
   releaseContainers,
   removeAll,
   removeContainers,
@@ -49,13 +47,19 @@ import {
   watchdogScript,
   writeBeat,
 } from "../../../src/lib/backends/container.js";
-import { installFake } from "./fakes.js";
+import {
+  makeSignalHandler,
+  processHooks,
+  registerProcessCleanup,
+} from "../../../src/lib/common/process.js";
+import { installFake, tsOptions, tsWording } from "./fakes.js";
 import goldens from "./fixtures/coding-agent-python-goldens.json" with {
   type: "json",
 };
 
 const c = goldens.container;
 const original = { ...containerRuntime };
+const originalHooks = { ...processHooks };
 let dir: string;
 let warn: Mock<typeof console.warn>;
 let error: Mock<typeof console.error>;
@@ -65,11 +69,13 @@ beforeEach(() => {
   warn = spyOn(console, "warn").mockImplementation(() => {});
   error = spyOn(console, "error").mockImplementation(() => {});
   containerRuntime.installExitHooks = () => {};
+  processHooks.install = () => {};
   containerRuntime.startHeartbeat = () => {};
 });
 
 afterEach(() => {
   Object.assign(containerRuntime, original);
+  Object.assign(processHooks, originalHooks);
   LIVE_CONTAINERS.clear();
   BEAT_WARNED.clear();
   warn.mockRestore();
@@ -107,7 +113,7 @@ describe("python goldens", () => {
       const run = () =>
         validateManagedRunArgs(g.input, { allowPrivilegeEscalation: g.allow });
       if (g.ok) expect(run).not.toThrow();
-      else expect(run).toThrow(g.error as string);
+      else expect(run).toThrow(tsWording(g.error as string));
     }
   });
 
@@ -115,8 +121,10 @@ describe("python goldens", () => {
     for (const g of c.options) {
       warn.mockClear();
       if (g.ok) {
-        dockerOptions(g.input as never);
-        expect(warn.mock.calls.map((call) => call[0])).toEqual(g.warnings);
+        dockerOptions(tsOptions(g.input) as never);
+        expect(warn.mock.calls.map((call) => call[0])).toEqual(
+          g.warnings.map(tsWording),
+        );
         continue;
       }
       const expected = /Value error, (.*?) \[type=/s.exec(
@@ -124,12 +132,12 @@ describe("python goldens", () => {
       )?.[1];
       let message = "";
       try {
-        dockerOptions(g.input as never);
+        dockerOptions(tsOptions(g.input) as never);
       } catch (e) {
         message =
           (e as { issues: { message: string }[] }).issues[0]?.message ?? "";
       }
-      expect(message).toBe(expected as string);
+      expect(message).toBe(tsWording(expected as string));
     }
   });
 
@@ -137,7 +145,7 @@ describe("python goldens", () => {
     for (const g of c.env) {
       const hostEnv = Object.fromEntries(g.host_env.map((k) => [k, "x"]));
       expect(
-        forwardedEnvNames(dockerOptions(g.options as never), {
+        forwardedEnvNames(dockerOptions(tsOptions(g.options) as never), {
           launcher: g.launcher,
           providerEnv: g.provider_env,
           callerEnv: g.caller_env as Record<string, string>,
@@ -157,7 +165,7 @@ describe("python goldens", () => {
       );
       const root = "/evq-golden-root";
       expect(
-        buildRunArgv(dockerOptions(g.options as never), {
+        buildRunArgv(dockerOptions(tsOptions(g.options) as never), {
           name: "evq-claude-abcd1234",
           root,
           leaseDir: join(root, "lease", "n"),
@@ -176,6 +184,29 @@ describe("python goldens", () => {
       }),
     ).toEqual(c.exec_argv);
   });
+});
+
+test("isolation-breaking run args are refused unless explicitly allowed", () => {
+  const unsafe = [
+    "--device=/dev/mem",
+    "--security-opt",
+    "seccomp=unconfined",
+    "--pid=container:x",
+    "--cgroupns=host",
+  ];
+  expect(isolationBreakingFlags(unsafe)).toEqual([
+    "--device=/dev/mem",
+    "--security-opt seccomp=unconfined",
+    "--pid=container:x",
+    "--cgroupns=host",
+  ]);
+  expect(() => dockerOptions({ runArgs: unsafe })).toThrow(
+    "set allowUnsafeRunArgs",
+  );
+  expect(
+    dockerOptions({ runArgs: unsafe, allowUnsafeRunArgs: true }).runArgs,
+  ).toEqual(unsafe);
+  expect(() => dockerOptions({ run_args: ["--cpus", "2"] } as never)).toThrow();
 });
 
 test("options accept camelCase and are frozen", () => {
@@ -335,7 +366,7 @@ setInterval(() => {}, 1000);
 writeFileSync(${JSON.stringify(workerPids)}, JSON.stringify([process.pid, child.pid]));
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
-  const result = request.method === "init" ? { history_mode: "caller", memory_entity_id: request.params.memory_entity_id } : {};
+  const result = request.method === "init" ? { protocol: 1, evaluatorq_version: "1.85.0", history_mode: "caller", memory_entity_id: request.params.memory_entity_id } : {};
   console.log(JSON.stringify({ id: request.id, ok: true, result }));
 });
 `,

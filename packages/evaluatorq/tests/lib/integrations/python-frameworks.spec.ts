@@ -30,7 +30,7 @@ for line in sys.stdin:
         if params["factory"] == "missing:factory":
             print(json.dumps({"id": request["id"], "ok": False, "error": {"type": "ImportError", "message": "Install evaluatorq and crewai into the selected Python environment"}}), flush=True)
             continue
-        result = {"history_mode": "caller" if params["framework"] == "crewai" else "target", "memory_entity_id": params["memory_entity_id"]}
+        result = {"protocol": 1, "evaluatorq_version": "1.84.0" if params["factory"] == "old:factory" else "1.85.0", "history_mode": "caller" if params["framework"] == "crewai" else "target", "memory_entity_id": params["memory_entity_id"]}
     elif method == "get_agent_context":
         result = {"key": "worker_" + str(os.getpid()), "display_name": "Fixture agent", "target_kind": "direct", "description": json.dumps(options), "tools": [{"name": "lookup", "parameters": {"inner_key": {"type": "string"}}, "action_type": "tool"}]}
     else:
@@ -294,5 +294,16 @@ test("missing Python and missing SDK errors name the selected runtime", async ()
     } finally {
       await target.close();
     }
+  }
+});
+
+test("an evaluatorq older than the worker contract is rejected with the fix", async () => {
+  const target = new CrewAITarget({ ...options(), factory: "old:factory" });
+  try {
+    await expect(target.getAgentContext()).rejects.toThrow(
+      "Python evaluatorq 1.84.0 is too old for this worker; install evaluatorq>=1.85.0",
+    );
+  } finally {
+    await target.close();
   }
 });

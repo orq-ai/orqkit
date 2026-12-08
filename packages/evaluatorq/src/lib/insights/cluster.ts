@@ -1,3 +1,4 @@
+import { cosineSimilarity, dot, norm } from "../common/vectors.js";
 export const MAX_LINKAGE_OBSERVATIONS = 5000;
 export interface ClusterTree {
   baseLabels: number[];
@@ -28,18 +29,7 @@ export function centroids(
     }),
   );
 }
-export function cosineSimilarity(
-  a: readonly number[],
-  b: readonly number[],
-): number {
-  if (a.length !== b.length)
-    throw new Error("vectors must have equal dimensions");
-  const dot = a.reduce((sum, value, i) => sum + value * (b[i] as number), 0),
-    denom =
-      Math.sqrt(a.reduce((sum, v) => sum + v * v, 0)) *
-      Math.sqrt(b.reduce((sum, v) => sum + v * v, 0));
-  return denom === 0 ? 0 : dot / denom;
-}
+export { cosineSimilarity };
 export function nearestNeighbours(
   cents: Readonly<Record<number, readonly number[]>>,
   k = 3,
@@ -108,13 +98,9 @@ export function flagOutliers(
           members.reduce((sum, row) => sum + (row[j] as number), 0) /
           members.length,
       ),
-      norm = Math.sqrt(mean.reduce((sum, value) => sum + value * value, 0)),
-      center = norm > 0 ? mean.map((value) => value / norm) : mean,
-      distances = members.map(
-        (row) =>
-          1 -
-          row.reduce((sum, value, j) => sum + value * (center[j] as number), 0),
-      ),
+      length = norm(mean),
+      center = length > 0 ? mean.map((value) => value / length) : mean,
+      distances = members.map((row) => 1 - dot(row, center)),
       average = distances.reduce((a, b) => a + b, 0) / distances.length,
       variance =
         distances.reduce((sum, value) => sum + (value - average) ** 2, 0) /
@@ -380,9 +366,8 @@ export function clusterTwoLevel(
   const n = vectors.length;
   if (!n) return { baseLabels: [], topOfBase: {}, nBase: 0, nTop: 0 };
   const normed = vectors.map((row) => {
-    const norm =
-      Math.sqrt(row.reduce((sum, value) => sum + value * value, 0)) || 1;
-    return row.map((value) => value / norm);
+    const length = norm(row) || 1;
+    return row.map((value) => value / length);
   });
   if (n < 2 * minClusterSize)
     return buildTree(normed, new Array(n).fill(0), { 0: 0 }, outlier);

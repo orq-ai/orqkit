@@ -4,13 +4,11 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { serveDashboard } from "../../../src/lib/dashboard/app.js";
 import {
-  BROWSER_NONCE_ENV,
   browserHost,
-  buildServerFromEnv,
   loadLocalEnv,
   openBrowserWhenReady,
-  ROOTS_ENV,
   serve,
 } from "../../../src/lib/dashboard/launch.js";
 
@@ -66,25 +64,24 @@ describe("loadLocalEnv", () => {
 
 describe("openBrowserWhenReady", () => {
   it("retries a refused connection before opening once", async () => {
-    const calls: boolean[] = [];
-    const connect = mock(async () => {
-      const ok = calls.length > 0;
-      calls.push(ok);
-      return ok;
+    let calls = 0;
+    const fetchText = mock(async (_url: string) => {
+      if (calls++ === 0) throw new Error("ECONNREFUSED");
+      return "n";
     });
     const openUrl = mock(async (_url: string) => true);
     await openBrowserWhenReady(
       "0.0.0.0",
       8125,
       new AbortController().signal,
-      null,
+      "n",
       {
-        canConnect: connect,
+        fetchText,
         openUrl,
         sleep: noSleep,
       },
     );
-    expect(connect).toHaveBeenCalledTimes(2);
+    expect(fetchText).toHaveBeenCalledTimes(2);
     expect(openUrl).toHaveBeenCalledTimes(1);
     expect(openUrl.mock.calls[0]).toEqual(["http://127.0.0.1:8125/"]);
   });
@@ -113,9 +110,9 @@ describe("openBrowserWhenReady", () => {
       "127.0.0.1",
       8125,
       new AbortController().signal,
-      null,
+      "n",
       {
-        canConnect: async () => true,
+        fetchText: async () => "n",
         openUrl: async () => {
           throw new Error("no browser");
         },
@@ -128,41 +125,20 @@ describe("openBrowserWhenReady", () => {
 
   it("brackets IPv6 hosts and stops when aborted", async () => {
     const openUrl = mock(async (_url: string) => true);
-    await openBrowserWhenReady("::", 9, new AbortController().signal, null, {
-      canConnect: async () => true,
+    await openBrowserWhenReady("::", 9, new AbortController().signal, "n", {
+      fetchText: async () => "n",
       openUrl,
       sleep: noSleep,
     });
     expect(openUrl.mock.calls).toEqual([["http://[::1]:9/"]]);
     const stopped = new AbortController();
     stopped.abort();
-    const never = mock(async () => true);
-    await openBrowserWhenReady("::", 9, stopped.signal, null, {
-      canConnect: never,
+    const never = mock(async (_url: string) => "n");
+    await openBrowserWhenReady("::", 9, stopped.signal, "n", {
+      fetchText: never,
       sleep: noSleep,
     });
     expect(never).not.toHaveBeenCalled();
-  });
-});
-
-describe("buildServerFromEnv", () => {
-  it("reads roots, local env and the readiness nonce", async () => {
-    const dir = await tmp();
-    await writeFile(join(dir, ".env"), "EQ_TEST_WORKER=yes\n");
-    process.chdir(dir);
-    delete process.env.EQ_TEST_WORKER;
-    process.env[ROOTS_ENV] = JSON.stringify(["/a", "/b"]);
-    process.env[BROWSER_NONCE_ENV] = "test-nonce";
-    const start = mock((_opts: Record<string, unknown>) => fakeServer());
-    buildServerFromEnv({ port: 1 }, start);
-    expect(env("EQ_TEST_WORKER")).toBe("yes");
-    expect(start.mock.calls[0]?.[0]).toEqual({
-      roots: ["/a", "/b"],
-      host: undefined,
-      port: 1,
-      finder: null,
-      readyNonce: "test-nonce",
-    });
   });
 });
 
@@ -172,13 +148,11 @@ describe("serve", () => {
     process.chdir(dir);
     const start = mock((_opts: Record<string, unknown>) => fakeServer());
     const openUrl = mock(async (_url: string) => true);
-    let probes = 0;
     const { browser, stop } = await serve(
       [dir],
       { host: "0.0.0.0", port: 9999 },
       {
         start,
-        canConnect: async () => probes++ > 0,
         fetchText: async () =>
           (start.mock.calls[0]?.[0] as { readyNonce: string }).readyNonce,
         openUrl,
@@ -193,7 +167,6 @@ describe("serve", () => {
     expect(typeof args.readyNonce).toBe("string");
     expect(openUrl).toHaveBeenCalledTimes(1);
     stop();
-    expect(process.env[BROWSER_NONCE_ENV]).toBeUndefined();
   });
 
   it("propagates startup failures without opening a browser", async () => {
@@ -216,18 +189,18 @@ describe("serve", () => {
 
   it("skips the probe and nonce when the browser is off", async () => {
     process.chdir(await tmp());
-    const canConnect = mock(async () => false);
+    const fetchText = mock(async () => "");
     const start = mock((_opts: Record<string, unknown>) => fakeServer());
     const { browser, stop } = await serve(
       null,
       { openBrowser: false },
       {
         start,
-        canConnect,
+        fetchText,
       },
     );
     expect(browser).toBeNull();
-    expect(canConnect).not.toHaveBeenCalled();
+    expect(fetchText).not.toHaveBeenCalled();
     expect(
       (start.mock.calls[0]?.[0] as { readyNonce: unknown }).readyNonce,
     ).toBeNull();
@@ -238,8 +211,12 @@ describe("serve", () => {
 describe("readiness route", () => {
   it("answers the nonce on /_dashboard-ready", async () => {
     process.chdir(await tmp());
-    process.env[BROWSER_NONCE_ENV] = "test-nonce";
-    const server = await buildServerFromEnv({ host: "127.0.0.1", port: 0 });
+    const server = await serveDashboard({
+      roots: null,
+      host: "127.0.0.1",
+      port: 0,
+      readyNonce: "test-nonce",
+    });
     const { port } = server.address() as { port: number };
     const body = await (
       await fetch(`http://127.0.0.1:${port}/_dashboard-ready`)

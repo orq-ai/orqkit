@@ -1,16 +1,27 @@
-import {
-  type ChildProcessWithoutNullStreams,
-  spawn,
-  spawnSync,
-} from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { registerProcessCleanup } from "../../backends/container.js";
+import { killTree, registerProcessCleanup } from "../../common/process.js";
 import { NonRetryableTargetError } from "../../common/target-call.js";
 import { parseUsage } from "../../contracts.js";
 
 export const MAX_FRAMEWORK_LINE_BYTES = 16 * 1024 * 1024;
+const WORKER_PROTOCOL = 1;
+// The oldest Python evaluatorq whose integrations expose history_mode and mint_memory_entity_id.
+export const MIN_PYTHON_EVALUATORQ = "1.85.0";
+
+const versionParts = (version: string) =>
+  (/^\d+(\.\d+)*/.exec(version)?.[0] ?? "0").split(".").map(Number);
+
+function versionBelow(version: string, minimum: string): boolean {
+  const [have, need] = [versionParts(version), versionParts(minimum)];
+  for (let i = 0; i < Math.max(have.length, need.length); i++) {
+    const diff = (have[i] ?? 0) - (need[i] ?? 0);
+    if (diff) return diff < 0;
+  }
+  return false;
+}
 const MAX_STDERR_BYTES = 16 * 1024;
 
 export interface PythonFrameworkTargetOptions {
@@ -65,7 +76,6 @@ export class PythonFrameworkBridge {
   private closed = false;
   private fatal?: Error;
   private terminating = false;
-  private termination: Promise<void> = Promise.resolve();
 
   constructor(
     readonly framework: "crewai" | "pydantic_ai",
@@ -142,6 +152,14 @@ export class PythonFrameworkBridge {
               target_options: this.targetOptions,
               memory_entity_id: this.memoryEntityId,
             })) as Record<string, unknown>;
+            const version = String(initialized?.evaluatorq_version ?? "");
+            if (
+              initialized?.protocol !== WORKER_PROTOCOL ||
+              versionBelow(version, MIN_PYTHON_EVALUATORQ)
+            )
+              throw new PythonFrameworkError(
+                `Python evaluatorq ${version || "of an unknown version"} is too old for this worker; install evaluatorq>=${MIN_PYTHON_EVALUATORQ} with its ${this.framework} extra`,
+              );
             if (
               initialized?.history_mode !== this.historyMode ||
               initialized.memory_entity_id !== this.memoryEntityId
@@ -200,23 +218,7 @@ export class PythonFrameworkBridge {
     });
     this.child = child;
     const forgetProcess = registerProcessCleanup(() => {
-      if (!child.pid) return;
-      if (process.platform === "win32") {
-        spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-          stdio: "ignore",
-          windowsHide: true,
-          timeout: 2000,
-          killSignal: "SIGKILL",
-        });
-      } else {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-          return;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ESRCH") return;
-        }
-      }
-      child.kill("SIGKILL");
+      killTree(child);
     });
     child.once("close", forgetProcess);
     this.exited = new Promise((resolve) =>
@@ -385,44 +387,13 @@ export class PythonFrameworkBridge {
     const child = this.child;
     if (!child || this.terminating) return;
     this.terminating = true;
-    if (process.platform === "win32" && child.pid) {
-      const killer = spawn(
-        "taskkill",
-        ["/pid", String(child.pid), "/t", "/f"],
-        {
-          stdio: "ignore",
-          windowsHide: true,
-        },
-      );
-      this.termination = new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          killer.kill("SIGKILL");
-          child.kill("SIGKILL");
-        }, 2000);
-        const finish = (failed: boolean) => {
-          clearTimeout(timer);
-          if (failed) child.kill("SIGKILL");
-          resolve();
-        };
-        killer.once("error", () => finish(true));
-        killer.once("close", (code) => finish(code !== 0));
-      });
-      return;
-    }
-    if (process.platform !== "win32" && child.pid) {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-        return;
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === "ESRCH") return;
-      }
-    }
-    child.kill("SIGKILL");
+    const problem = killTree(child);
+    if (problem) console.warn(`Python framework worker: ${problem}`);
   }
 
   async close(): Promise<void> {
     this.closed = true;
     this.fail(new PythonFrameworkError("Python framework target is closed"));
-    await Promise.all([this.exited, this.termination]);
+    await this.exited;
   }
 }

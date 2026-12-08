@@ -20,6 +20,7 @@ import {
   renderPrompt,
 } from "../../../src/lib/backends/coding-agent.js";
 import { MessageSchema, type Usage } from "../../../src/lib/contracts.js";
+import { tsWording } from "./fakes.js";
 import goldens from "./fixtures/coding-agent-python-goldens.json" with {
   type: "json",
 };
@@ -106,7 +107,7 @@ test("parsers match Python", () => {
     }).toEqual({ label, value: e.tool_calls as never });
     expect({ label, value: warn.mock.calls.map((c) => c[0]) }).toEqual({
       label,
-      value: g.warnings,
+      value: g.warnings.map(tsWording),
     });
   }
 });
@@ -126,7 +127,7 @@ test("buildArgv matches Python", () => {
         prompt: i.prompt,
       });
     if (!g.ok) {
-      expect(run).toThrow(g.error as string);
+      expect(run).toThrow(tsWording(g.error as string));
       continue;
     }
     expect(run()).toEqual([g.argv as string[], g.stdin as string | null]);

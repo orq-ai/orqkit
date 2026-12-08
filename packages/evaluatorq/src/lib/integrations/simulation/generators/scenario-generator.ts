@@ -6,6 +6,7 @@
 
 import type OpenAI from "openai";
 
+import { tokenBudgetForItems } from "../../../common/structured-output.js";
 import {
   addUsage,
   type LLMCallConfig,
@@ -14,13 +15,13 @@ import {
 import { createRouterClient } from "../client.js";
 import { resolveSimLlmConfig, simRoleConfig } from "../config.js";
 import { ScenarioSchema } from "../contract-schemas.js";
+import { resolveLLMMaxTokens } from "../defaults.js";
 import { withSimulationSpan } from "../tracing.js";
 import type { Criterion, Scenario, StartingEmotion } from "../types.js";
 import { delimit } from "../utils/sanitize.js";
 import {
   requestJsonList,
   SimulationGenerationError,
-  tokenBudgetForItems,
 } from "./structured-call.js";
 
 // Temperature settings for different generation modes
@@ -29,7 +30,10 @@ const TEMPERATURE_BALANCED = 0.7;
 const TEMPERATURE_EDGE_CASE = 0.9;
 
 const scenarioTokenBudget = (numScenarios: number) =>
-  tokenBudgetForItems(numScenarios, 500, 6000);
+  tokenBudgetForItems(numScenarios, {
+    perItem: 500,
+    minimum: resolveLLMMaxTokens(),
+  });
 
 const SCENARIO_ITEM_SCHEMA = ScenarioSchema;
 

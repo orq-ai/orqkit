@@ -68,6 +68,64 @@ test("session search filters source, project and confirmed conversation text", a
   }
 });
 
+test("a non-ASCII needle prefilters raw files and keeps escaped ones", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "session-search-utf8-")),
+    previous = process.env.CODEX_HOME,
+    parse = READERS.codex.parse,
+    parsed: string[] = [];
+  try {
+    process.env.CODEX_HOME = dir;
+    const root = join(dir, "sessions");
+    await mkdir(root);
+    const line = (id: string, text: string) =>
+      [
+        JSON.stringify({ type: "session_meta", payload: { id } }),
+        JSON.stringify({
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text }],
+          },
+        }),
+      ].join("\n");
+    await writeFile(join(root, "rollout-plain.jsonl"), line("plain", "hello"));
+    await writeFile(join(root, "rollout-raw.jsonl"), line("raw", "Привет"));
+    await writeFile(
+      join(root, "rollout-escaped.jsonl"),
+      line("escaped", "ПРИВЕТ").replace(
+        /[\u0080-\uffff]/g,
+        (char) =>
+          `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`,
+      ),
+    );
+    clearSummaryCache();
+    READERS.codex.parse = async (file, summary) => {
+      parsed.push(summary.sessionId);
+      return parse(file, summary);
+    };
+    const found = await searchSessions({
+      sources: ["codex"],
+      start: null,
+      end: null,
+      projectDir: null,
+      text: "привет",
+      limit: 10,
+    });
+    expect(found.sessions.map((session) => session.sessionId).sort()).toEqual([
+      "escaped",
+      "raw",
+    ]);
+    expect(parsed.sort()).toEqual(["escaped", "raw"]);
+  } finally {
+    READERS.codex.parse = parse;
+    clearSummaryCache();
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("session search skips disappearing files and propagates unexpected reader errors", async () => {
   const dir = await mkdtemp(join(tmpdir(), "session-search-race-")),
     previous = process.env.CODEX_HOME,

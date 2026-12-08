@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { BadParameter } from "../../common/cli-config.js";
 import { DEFAULT_ORQ_BASE_URL } from "../../common/env-config.js";
+import { BadParameter } from "../../common/errors.js";
 import { resolveLlmClient } from "../../common/llm-client.js";
 import { roleModel } from "../../common/model-roles.js";
 import {
@@ -202,7 +202,7 @@ export interface SimUploadArgs {
 
 async function defaultDatasets(apiKey: string): Promise<SimDatasetsApi> {
   const { Orq } = await import("@orq-ai/node");
-  const { resolveOrqHost } = await import("./defaults.js");
+  const { resolveOrqHost } = await import("../../orq-host.js");
   return new Orq({ apiKey, serverURL: resolveOrqHost() })
     .datasets as unknown as SimDatasetsApi;
 }

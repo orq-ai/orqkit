@@ -9,6 +9,8 @@ import {
 import { comparisonFlags } from "../pairwise-reports/stats.js";
 import type { PairwiseEntry, PairwiseRun } from "../pairwise-run.js";
 import { applyOrAll, parseSelections } from "./filters.js";
+import { pyInt } from "./format.js";
+import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
 import { pwSideColour, pwSideLabel } from "./pairwise-palette.js";
 import { panel, shortModel } from "./report-kit.js";
@@ -338,19 +340,6 @@ export function renderPairwiseComparisonDetail(
   return `${panes}<ul class="pw-votes">${votes}</ul>`;
 }
 
-const PY_INT = /^\s*[+-]?\d(?:_?\d)*\s*$/;
-
-export function pyInt(raw: string | null | undefined): number | null {
-  return raw !== null && raw !== undefined && PY_INT.test(raw)
-    ? Number(raw.trim().replaceAll("_", ""))
-    : null;
-}
-
-const htmlResponse = (body: string, status = 200) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
 const notFound = () =>
   new Response("404 Not Found", {
     status: 404,

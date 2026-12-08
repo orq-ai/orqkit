@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-import { BadParameter, echoJson, shellPath } from "../../common/cli-config.js";
+import { echoJson, shellPath } from "../../common/cli-config.js";
 import type { CliConfirmationIO } from "../../common/cli-confirm.js";
 import { manifestCardId, reportId } from "../../common/dashboard/library.js";
+import { BadParameter } from "../../common/errors.js";
 import { PYTHON_CLI_SCHEMAS } from "../../common/python-cli-schemas.js";
 import { pyFixed } from "../../common/reports/number-format.js";
 import { listRunRecords } from "../../common/run-manifest.js";

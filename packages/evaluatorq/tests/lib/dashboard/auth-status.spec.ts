@@ -57,11 +57,11 @@ describe("authStatus", () => {
     [
       "a probe timeout",
       Object.assign(new Error("timed out"), { name: "TimeoutError" }),
-      "error",
+      "unavailable",
     ],
     ["a TypeError bug", new TypeError("x is undefined"), "error"],
     ["a fetch network failure", new TypeError("fetch failed"), "unavailable"],
-  ])("treats %s like Python does", async (_label, thrown, expected) => {
+  ])("classifies %s", async (_label, thrown, expected) => {
     silence();
     const result = await authStatus({
       ...base,
@@ -70,6 +70,29 @@ describe("authStatus", () => {
       },
     });
     expect(result.status as string).toBe(expected);
+  });
+
+  it("reports a probe that hits its own timeout as unavailable", async () => {
+    silence();
+    const probe = {
+      traces: {
+        listFacetValues: (
+          _request: unknown,
+          options?: { signal?: AbortSignal },
+        ) =>
+          new Promise((_resolve, reject) =>
+            options?.signal?.addEventListener("abort", () =>
+              reject(options.signal?.reason),
+            ),
+          ),
+      },
+    };
+    const result = await authStatus({
+      ...base,
+      clients: async () => [probe, null] as const,
+      timeoutMs: 5,
+    });
+    expect(result.status).toBe("unavailable");
   });
 
   it("separates a programming defect from an outage", async () => {
