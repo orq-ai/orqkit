@@ -705,7 +705,14 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
       catalogueCache.clear();
       cacheGeneration = current;
     }
-    const key = JSON.stringify([sourceName, fingerprint, windowDays]);
+    const scope = await orqScope(auth, null);
+    const key = JSON.stringify([
+      sourceName,
+      fingerprint,
+      scope.workspace,
+      scope.project,
+      windowDays,
+    ]);
     const cached = catalogueCache.get(key);
     if (!retry && cached && cached[0] > Date.now())
       return [cached[1], sourceName, cached[2]];
@@ -716,11 +723,7 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
         let loaded: FacetCatalogue | null = null;
         let rejected = false;
         try {
-          loaded = await loadCatalogue(
-            auth,
-            await orqScope(auth, null),
-            windowDays,
-          );
+          loaded = await loadCatalogue(auth, scope, windowDays);
         } catch (error) {
           rejected = unauthorized(error);
           console.warn(

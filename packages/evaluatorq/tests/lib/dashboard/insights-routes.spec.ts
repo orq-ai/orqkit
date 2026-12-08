@@ -248,6 +248,29 @@ test("facet catalogues are cached per credential and window", async () => {
   expect(calls).toBe(2);
 });
 
+test("OAuth facet catalogues are cached per workspace and project", async () => {
+  const scopes: unknown[] = [];
+  let current = { orqWorkspace: "ws-a", orqProjectId: "p-1" };
+  const routes = handler({
+    selectedAuth: async () =>
+      new DashboardAuth("cli_oauth", null, "https://my.orq.ai"),
+    settings: async () => current as never,
+    loadCatalogue: async (_auth, scope) => {
+      scopes.push(scope);
+      return { project: [], status: [], product: [] } as never;
+    },
+  });
+  const url = new URL("http://localhost/insights/facets?window_days=7");
+  await routes(new Request(url.href), url);
+  await routes(new Request(url.href), url);
+  current = { orqWorkspace: "ws-b", orqProjectId: "p-2" };
+  await routes(new Request(url.href), url);
+  expect(scopes).toEqual([
+    { workspace: "ws-a", project: "p-1" },
+    { workspace: "ws-b", project: "p-2" },
+  ]);
+});
+
 test("unknown model fields render nothing", async () => {
   const response = (await get("/insights/models?field=nope")) as Response;
   expect(await response.text()).toBe("");
