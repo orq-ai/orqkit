@@ -447,8 +447,19 @@ export async function executeRedteamRun(
     // Print the result before writing files, so a failed write cannot lose a finished run's output.
     if (args.json) io.print(JSON.stringify(pythonReport(report), null, 2));
     if (args.report) {
-      mkdirSync(dirname(args.report), { recursive: true });
-      writeFileSync(args.report, pythonJsonDumps(pythonReport(report)), "utf8");
+      try {
+        mkdirSync(dirname(args.report), { recursive: true });
+        writeFileSync(
+          args.report,
+          pythonJsonDumps(pythonReport(report)),
+          "utf8",
+        );
+      } catch (error) {
+        throw new CliExit(
+          1,
+          `Error: failed to write JSON report to ${args.report}: ${String(error)}`,
+        );
+      }
       out(`Report saved to ${args.report}`);
     }
     if (args.report_md) {

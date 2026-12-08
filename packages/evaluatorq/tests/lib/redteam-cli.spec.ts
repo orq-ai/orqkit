@@ -474,6 +474,35 @@ describe("report artifacts", () => {
       onlyTs: [],
     });
   });
+
+  test("a failed --report write exits 1 after --json prints", async () => {
+    const dir = resolve(await mkdtemp(join(tmpdir(), "eq-redteam-report-")));
+    const blocker = join(dir, "file");
+    await writeFile(blocker, "");
+    const row = goldenCase("json");
+    const out: string[] = [],
+      err: string[] = [];
+    const code = await executeRedteamRun(
+      {
+        target: ["agent:my/target"],
+        json: true,
+        report: join(blocker, "report.json"),
+      },
+      {
+        print: (line) => out.push(line),
+        printError: (line) => err.push(line),
+        redTeam: (async () =>
+          new RedTeamReport(
+            fromPythonKeys(row.report, "RedTeamReport"),
+          )) as never,
+      },
+    );
+    expect(code).toBe(1);
+    expect(() => JSON.parse(out[0] ?? "")).not.toThrow();
+    expect(err.at(-1)).toStartWith(
+      `Error: failed to write JSON report to ${join(blocker, "report.json")}:`,
+    );
+  });
 });
 
 test("JSON output remains parseable when the real CLI hooks run", async () => {
