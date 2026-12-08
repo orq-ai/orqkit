@@ -243,8 +243,7 @@ export interface CriteriaMeta {
   id: string;
   description: string;
   type: Criterion["type"];
-  /** Null when the criterion was never audited. */
-  passed: boolean | null;
+  passed: boolean;
   audited: boolean | null;
   evidence: string | null;
 }
@@ -298,8 +297,8 @@ export interface SimulationResult {
   turn_metrics: TurnMetrics[];
   metadata: Record<string, unknown>;
   /** Convenience fields for evaluatorq integration */
-  criteria_results?: Record<string, boolean | null>;
-  /** False when a criterion that has not occurred was never audited. */
+  criteria_results?: Record<string, boolean>;
+  /** False when the scenario has criteria and the judge never audited them. */
   criteria_verified?: boolean;
   total_turns?: number;
 }

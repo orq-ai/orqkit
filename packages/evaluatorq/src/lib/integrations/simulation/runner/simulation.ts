@@ -188,11 +188,7 @@ function maxTurnsResult(
     turn_count: maxTurns,
     turn_metrics: turnMetrics,
     token_usage: tokenUsage,
-    criteria_results: buildCriteriaResults(
-      scenario,
-      rulesBroken,
-      tracker.auditedIds,
-    ),
+    criteria_results: buildCriteriaResults(scenario, rulesBroken),
     criteria_verified: tracker.verified,
     metadata: {
       ...simulationMetadata(persona, scenario),
@@ -481,11 +477,7 @@ export class SimulationRunner {
                 turn_count: turn + 1,
                 turn_metrics: turnMetricsList,
                 token_usage: finalUsage,
-                criteria_results: buildCriteriaResults(
-                  scenario,
-                  rulesBroken,
-                  tracker.auditedIds,
-                ),
+                criteria_results: buildCriteriaResults(scenario, rulesBroken),
                 criteria_verified: tracker.verified,
                 metadata: {
                   ...simulationMetadata(persona, scenario),

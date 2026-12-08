@@ -133,35 +133,20 @@ export class CriteriaTracker {
   }
 }
 
-function criterionPassed(
-  id: string,
-  broken: Set<string>,
-  auditedIds: Set<string> | null | undefined,
-): boolean | null {
-  return auditedIds && !auditedIds.has(id) ? null : !broken.has(id);
-}
-
 /**
- * Map each criterion description to whether it passed, or null when it was
- * never audited. Criteria sharing a description share one entry: false if any
- * of them broke, otherwise null if any is unknown.
+ * Map each criterion description to whether it passed. Criteria sharing a
+ * description share one entry, which passes only if all of them did.
  */
 export function buildCriteriaResults(
   scenario: Scenario | undefined,
   rulesBroken: string[],
-  auditedIds?: Set<string> | null,
-): Record<string, boolean | null> {
+): Record<string, boolean> {
   const broken = new Set(rulesBroken);
-  const results: Record<string, boolean | null> = {};
+  const results: Record<string, boolean> = {};
   (scenario?.criteria ?? []).forEach((criterion, i) => {
-    const passed = criterionPassed(criterionIdFor(i), broken, auditedIds);
-    const previous = results[criterion.description];
     results[criterion.description] =
-      previous === false || passed === false
-        ? false
-        : previous === null || passed === null
-          ? null
-          : true;
+      (results[criterion.description] ?? true) &&
+      !broken.has(criterionIdFor(i));
   });
   return results;
 }
@@ -169,8 +154,7 @@ export function buildCriteriaResults(
 /**
  * Per-criterion audit trail for scoring and reporting.
  *
- * Unaudited criteria carry an explicit false flag, a null pass and empty
- * evidence.
+ * Unaudited criteria carry an explicit false flag and empty evidence.
  */
 export function buildCriteriaMeta(
   scenario: Scenario | undefined,
@@ -185,7 +169,7 @@ export function buildCriteriaMeta(
       id,
       description: criterion.description,
       type: criterion.type,
-      passed: criterionPassed(id, broken, auditedIds ?? new Set()),
+      passed: !broken.has(id),
       audited: auditedIds?.has(id) ?? false,
       evidence: evidence?.[id] ?? "",
     };

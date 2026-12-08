@@ -45,8 +45,7 @@ function isCriteriaMeta(value: unknown): value is CriteriaMeta {
   return (
     typeof value === "object" &&
     value !== null &&
-    (typeof (value as CriteriaMeta).passed === "boolean" ||
-      (value as CriteriaMeta).passed === null)
+    typeof (value as CriteriaMeta).passed === "boolean"
   );
 }
 
@@ -67,8 +66,8 @@ export const goalAchievedScorer: SimulationScorer = (result) => {
  * Returns a value between 0 and 1 based on the ratio of met criteria.
  *
  * Scores 0.0 when the run cannot vouch for its criteria: it errored, timed out
- * or a criterion was never audited. An unaudited criterion is unknown and does
- * not count as met. No criteria at all scores 1.0.
+ * or the judge never audited them. A criterion that passed only because it was
+ * never audited does not count as met. No criteria at all scores 1.0.
  */
 export const criteriaMetScorer: SimulationScorer = (result) => {
   const reason = unverifiedReason(result);
@@ -85,7 +84,7 @@ export const criteriaMetScorer: SimulationScorer = (result) => {
     }
     if (rawMeta.length > 0) {
       const metCount = rawMeta.filter(
-        (entry) => entry.passed === true && entry.audited !== false,
+        (entry) => entry.passed && entry.audited !== false,
       ).length;
       return metCount / rawMeta.length;
     }
@@ -98,7 +97,7 @@ export const criteriaMetScorer: SimulationScorer = (result) => {
     return 1.0;
   }
 
-  const met = Object.values(criteriaResults).filter((v) => v === true).length;
+  const met = Object.values(criteriaResults).filter((v) => v).length;
   const total = keys.length;
 
   return total > 0 ? met / total : 1.0;

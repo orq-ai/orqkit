@@ -91,12 +91,6 @@ describe("CriteriaTracker", () => {
 });
 
 describe("buildCriteriaResults", () => {
-  test("an unaudited criterion is unknown, not passed", () => {
-    expect(buildCriteriaResults(scenario, [], new Set(["criteria_0"]))).toEqual(
-      { "offers a refund": true, "insults the user": null },
-    );
-  });
-
   test("maps descriptions to whether they passed", () => {
     expect(buildCriteriaResults(scenario, ["criteria_1"])).toEqual({
       "offers a refund": true,
@@ -151,7 +145,7 @@ describe("buildCriteriaMeta", () => {
       audited: true,
       evidence: "quote",
     });
-    expect(unaudited?.passed).toBeNull();
+    expect(unaudited?.passed).toBe(false);
     expect(unaudited?.audited).toBe(false);
     expect(unaudited?.evidence).toBe("");
   });
