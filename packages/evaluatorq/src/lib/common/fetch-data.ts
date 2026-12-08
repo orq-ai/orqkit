@@ -1,14 +1,11 @@
-import { configuredOrqHost } from "../orq-host.js";
+import { resolveOrqHost } from "../orq-host.js";
 import type { DataPoint, Output } from "../types.js";
-import { orqServerUrl, resolveOrqClient } from "./orq-client.js";
+import { resolveOrqClient } from "./orq-client.js";
 import { pythonStrip } from "./sanitize.js";
 import type { FetchLike } from "./trace-input.js";
 
 export async function setupOrqClient(apiKey: string, baseUrl?: string) {
-  return resolveOrqClient(
-    apiKey,
-    baseUrl ?? configuredOrqHost() ?? "https://my.orq.ai",
-  );
+  return resolveOrqClient(apiKey, baseUrl ?? resolveOrqHost());
 }
 
 export interface DatasetClient {
@@ -330,11 +327,7 @@ export async function fetchExperimentDataPoints(
     text = await boundedExportText(stream, signal);
   } else {
     // The API returns x-ndjson, which the installed SDK's export matcher rejects.
-    const base = (
-      options.baseUrl ??
-      configuredOrqHost() ??
-      orqServerUrl()
-    ).replace(/\/+$/, "");
+    const base = (options.baseUrl ?? resolveOrqHost()).replace(/\/+$/, "");
     const url = `${base}/v3/experiments/${encodeURIComponent(experimentId)}/runs/${encodeURIComponent(resolved)}/export?format=jsonl`;
     const response = await beforeDeadline(
       (options.fetchFn ?? fetch)(url, {

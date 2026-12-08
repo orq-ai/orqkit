@@ -3,6 +3,8 @@ import {
   type SessionArguments,
 } from "@orq-ai/evaluatorq/local-sessions";
 
+import { reportFailure } from "./failure.js";
+
 export async function runSessions(options: SessionArguments): Promise<void> {
   try {
     const code = await executeSessions(options, {
@@ -11,7 +13,6 @@ export async function runSessions(options: SessionArguments): Promise<void> {
     });
     if (code) process.exitCode = code;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = error instanceof RangeError ? 2 : 1;
+    reportFailure(error);
   }
 }

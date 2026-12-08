@@ -2,18 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod/v4";
 
+import { isPlainRecord as record } from "../common/records.js";
 import { parentSpanIdOf, spanIdOf } from "../common/trace-input.js";
 import { parsePythonJson, pythonJson } from "./json.js";
 import { type OtelConversionOptions, otelToAtif } from "./otel-to-atif.js";
 import { parseIso } from "./time.js";
 
 type Row = Record<string, unknown>;
-const record = (v: unknown): v is Row =>
-  v !== null &&
-  typeof v === "object" &&
-  !Array.isArray(v) &&
-  (Object.getPrototypeOf(v) === Object.prototype ||
-    Object.getPrototypeOf(v) === null);
 const snake = (key: string) =>
   key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const truth = (v: unknown): boolean =>

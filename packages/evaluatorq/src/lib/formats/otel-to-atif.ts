@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
+import { isRecord as record } from "../common/records.js";
 import { pythonStrip, SPACE } from "../common/sanitize.js";
 import {
   type AtifAgent,
@@ -39,8 +40,6 @@ import {
 import { parseIso } from "./time.js";
 
 type Row = Record<string, unknown>;
-const record = (v: unknown): v is Row =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 const STEP_EXTRA = "evaluatorq.atif.step.extra",
   TRAJECTORY_EXTRA = "evaluatorq.atif.trajectory.extra",
   FINAL_METRICS = "evaluatorq.atif.final_metrics",

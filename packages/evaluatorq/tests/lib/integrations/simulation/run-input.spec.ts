@@ -20,7 +20,14 @@ const persona = {
 const scenario = { name: "Refund", goal: "Get a refund", criteria: [] };
 
 const firstMessages = (generate: () => Promise<string>) => () =>
-  ({ generate }) as unknown as FirstMessageGenerator;
+  ({
+    generate,
+    getUsage: () => ({
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      total_tokens: 0,
+    }),
+  }) as unknown as FirstMessageGenerator;
 
 function runner(targetCallback: () => Promise<string> = async () => "reply") {
   const { client } = makeFakeClient({ judge: () => finishTurn([]) });

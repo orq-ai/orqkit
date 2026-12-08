@@ -37,6 +37,7 @@ import {
   qualifiedModel,
   supportsClassify,
 } from "./model-catalogue.js";
+import { isRecord } from "./records.js";
 import {
   firstResponsesRefusal,
   parseResponsesResponse,
@@ -100,10 +101,6 @@ function laxBool(value: unknown): unknown {
     }
   }
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export class EvaluatorResponsePayload {

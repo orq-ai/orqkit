@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Response } from "openai/resources/responses/responses";
 
+import { isRecord as record } from "../common/records.js";
 import { type ContentPart, type Message, MessageSchema } from "../contracts.js";
 import { messagesToResponsesInput } from "../integrations/openresponses/input-items.js";
 import {
@@ -45,8 +46,6 @@ import {
 } from "./shared.js";
 
 type Row = Record<string, unknown>;
-const record = (v: unknown): v is Row =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 const truth = (v: unknown): boolean =>
   v != null &&
   (Array.isArray(v)
