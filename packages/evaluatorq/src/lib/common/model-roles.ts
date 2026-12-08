@@ -13,6 +13,7 @@ import {
   DEFAULT_SMART_MODEL,
 } from "../contracts.js";
 import { envText } from "./env-config.js";
+import { isRecord } from "./records.js";
 
 export const BUILTIN: Readonly<Record<Role, string>> = {
   fast: DEFAULT_FAST_MODEL,
@@ -38,6 +39,7 @@ export const OVERRIDES_ENV = "EVALUATORQ_MODEL_OVERRIDES";
 let cliRoles: Partial<Record<Role, string>> = {};
 let cliOverrides: Record<string, string> = {};
 const warnedLegacy = new Set<string>();
+const warnedDefault = new Set<Role>();
 
 type RoleFlags = Partial<Record<Role, string | null | undefined>>;
 
@@ -95,10 +97,6 @@ export function exportCliModels(): void {
   } else {
     delete process.env[OVERRIDES_ENV];
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function inheritedCliModels(): {
@@ -242,7 +240,14 @@ export function roleModel(
   role: Role,
   options: { task?: string | null } = {},
 ): string {
-  return resolve(role, options.task).model;
+  const { model, source } = resolve(role, options.task);
+  if (source === "default" && !warnedDefault.has(role)) {
+    warnedDefault.add(role);
+    console.warn(
+      `No ${role} model configured; using the built-in ${model}. Set ${ROLE_ENV[role]} or pass a model to choose one.`,
+    );
+  }
+  return model;
 }
 
 export function roleSource(role: Role, task?: string | null): ModelSource {

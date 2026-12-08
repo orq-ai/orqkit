@@ -6,8 +6,15 @@ import { resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { loadSurface, scan } from "../common/dashboard/library.js";
+import {
+  fingerprint,
+  loadSurface,
+  type ReportCard,
+  scan,
+} from "../common/dashboard/library.js";
+import { LruCache } from "../common/lru.js";
 import { listManifests } from "../common/run-manifest.js";
+import { pythonJson } from "../formats/json.js";
 import { getSimulationRunsDir } from "../integrations/simulation/run-store.js";
 import { getPairwiseRunsDir } from "../pairwise-run.js";
 import { rebuildFilteredReport } from "../redteam/reports/summary.js";
@@ -117,19 +124,27 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   return `${lines.join("\r\n")}\r\n`;
 }
 
-const asciiJson = (value: unknown) =>
-  JSON.stringify(value, null, 2).replace(
-    /[\u007f-￿]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+const indexes = new LruCache<string, { stamp: string; cards: ReportCard[] }>(4);
+
+/** The report index, rebuilt only when the run directories' fingerprint moves. */
+async function indexedScan(roots: string[]): Promise<ReportCard[]> {
+  const key = JSON.stringify(roots);
+  const { count, newestMtimeNs, identity } = await fingerprint(roots);
+  const stamp = `${count}:${newestMtimeNs}:${identity}`;
+  const cached = indexes.get(key);
+  if (cached?.stamp === stamp) return cached.cards;
+  const cards = await scan(roots);
+  indexes.set(key, { stamp, cards });
+  return cards;
+}
 
 async function resolvePath(rid: string, roots: string[]) {
-  const card = (await scan(roots)).find((c) => c.id === rid && c.path);
+  const card = (await indexedScan(roots)).find((c) => c.id === rid && c.path);
   return card?.path ?? null;
 }
 
 async function resolveManifest(rid: string, roots: string[]) {
-  const card = (await scan(roots)).find((c) => c.id === rid && !c.path);
+  const card = (await indexedScan(roots)).find((c) => c.id === rid && !c.path);
   if (!card) return null;
   for (const root of roots)
     for (const m of await listManifests(root))
@@ -151,7 +166,7 @@ async function compareChoices(
   roots: string[],
   surface: string,
 ): Promise<Array<[string, string]>> {
-  return (await scan(roots))
+  return (await indexedScan(roots))
     .filter((c) => c.surface === surface && !c.error)
     .slice(0, 100)
     .map((c) => [c.id, c.name]);
@@ -406,7 +421,11 @@ async function exportRoute(
   )(report, filtered as never[]);
   if (kind === "csv")
     return attachment(toCsv(rows), "text/csv; charset=utf-8", `${rid}.csv`);
-  return attachment(asciiJson(rows), "application/json", `${rid}.json`);
+  return attachment(
+    pythonJson(rows, { indent: 2 }),
+    "application/json",
+    `${rid}.json`,
+  );
 }
 
 export function createDashboardHandler(
@@ -434,7 +453,10 @@ export function createDashboardHandler(
       return cssResponse(url);
     if (method === "GET" && path === "/search")
       return html(
-        searchResults(await scan(roots()), url.searchParams.get("q") ?? ""),
+        searchResults(
+          await indexedScan(roots()),
+          url.searchParams.get("q") ?? "",
+        ),
       );
     if (method === "GET" && path.startsWith("/static/"))
       return staticFile(decodeURIComponent(path.slice("/static/".length)));

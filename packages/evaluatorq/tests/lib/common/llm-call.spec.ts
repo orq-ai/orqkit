@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import OpenAI from "openai";
 import { z } from "zod/v4";
@@ -149,6 +149,34 @@ describe("executeChatCompletion", () => {
     script = [rejected];
     const error = await call().catch((caught: unknown) => caught);
     expect(isBadRequest(error)).toBe(true);
+  });
+
+  test("a reasoning_effort rejection is remembered per client", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const first = client();
+      const effort = { reasoningEffort: "low" };
+      script = [
+        {
+          status: 400,
+          body: { error: { message: "reasoning_effort is not supported" } },
+        },
+        chat({ content: "a" }),
+        chat({ content: "b" }),
+        chat({ content: "c" }),
+      ];
+      await call({ client: first, ...effort });
+      await call({ client: first, ...effort });
+      await call({ client: client(), ...effort });
+      expect(requests.map((request) => request.body.reasoning_effort)).toEqual([
+        "low",
+        undefined,
+        undefined,
+        "low",
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

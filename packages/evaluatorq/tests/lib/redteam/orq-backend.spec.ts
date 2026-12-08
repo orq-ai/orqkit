@@ -563,17 +563,34 @@ it("cancels an already aborted exchange before touching the SDK", async () => {
   expect(calls).toBe(0);
 });
 
-it("requires an explicit platform host for a proxy-only Orq backend", async () => {
+it("a proxy-only ROUTER_BASE_URL does not move the Orq backend off production", async () => {
   const names = ["ORQ_BASE_URL", "ROUTER_BASE_URL", "ORQ_API_KEY"];
   const saved = new Map(names.map((name) => [name, process.env[name]]));
   delete process.env.ORQ_BASE_URL;
   process.env.ROUTER_BASE_URL = "https://proxy.example/custom";
   process.env.ORQ_API_KEY = "test-key";
+  const urls: string[] = [];
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request) => {
+        urls.push(input instanceof Request ? input.url : String(input));
+        throw new Error("offline");
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
   try {
     await expect(
-      new OrqBackend().createTarget("fixture").respond(messages()),
-    ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+      new OrqBackend({ retryCount: 0 })
+        .createTarget("fixture")
+        .respond(messages()),
+    ).rejects.toThrow();
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => url.startsWith("https://my.orq.ai/"))).toBe(
+      true,
+    );
   } finally {
+    fetchSpy.mockRestore();
     for (const [name, value] of saved) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
