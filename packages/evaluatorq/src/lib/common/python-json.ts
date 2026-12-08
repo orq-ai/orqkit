@@ -21,8 +21,12 @@ function byPython(model: string): Map<string, [string, ShapeRef]> {
 export const isPlain = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+// Python splits a digit run off only when a unit follows it: cache_creation_1h_tokens
+// and coords_2d, but p95_ms and finder_export_snapshot_sha256.
 export const camelToSnake = (key: string): string =>
-  key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  key
+    .replace(/([a-z])(\d+)(?=[a-z])/g, "$1_$2")
+    .replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 export const snakeToCamel = (key: string): string =>
   key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());

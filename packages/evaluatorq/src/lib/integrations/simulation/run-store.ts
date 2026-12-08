@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import { writeAtomic } from "../../common/private-files.js";
-import { toPythonKeys } from "../../common/python-json.js";
+import { camelToSnake, toPythonKeys } from "../../common/python-json.js";
 import {
   loadRunPayload,
   REPLAY_VERSION,
@@ -30,8 +30,6 @@ import type {
   TurnMetrics,
 } from "./types.js";
 
-const snake = (key: string) =>
-  key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`);
 function aliases(
   raw: unknown,
   keys: readonly string[],
@@ -41,7 +39,7 @@ function aliases(
   const source = raw as Record<string, unknown>,
     out = { ...source };
   for (const key of keys) {
-    const old = snake(key);
+    const old = camelToSnake(key);
     if (old === key || !Object.hasOwn(source, old)) continue;
     if (
       Object.hasOwn(source, key) &&
@@ -114,7 +112,7 @@ function fromCamel(
     out = { ...mapped };
   for (const key of keys)
     if (Object.hasOwn(mapped, key)) {
-      out[snake(key)] = mapped[key];
+      out[camelToSnake(key)] = mapped[key];
       delete out[key];
     }
   return out;
