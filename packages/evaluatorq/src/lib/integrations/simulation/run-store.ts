@@ -5,7 +5,6 @@ import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
 
-import { orqServerUrl } from "../../common/orq-client.js";
 import {
   loadRunPayload,
   REPLAY_VERSION,
@@ -21,6 +20,7 @@ import {
   UsageSchema,
 } from "../../contracts.js";
 import { parseSavedDateTime } from "../../formats/time.js";
+import { resolveOrqHost } from "../../orq-host.js";
 import { extractSingleDatapoint } from "./datapoint-io.js";
 import type {
   Datapoint,
@@ -479,7 +479,7 @@ export function buildSimulationRun(
     orqBaseUrl:
       options.orqBaseUrl ??
       (["orq_agent", "orq_deployment"].includes(options.targetKind)
-        ? orqServerUrl()
+        ? resolveOrqHost({ legacyRouter: true })
         : null),
     datapoints: options.datapoints?.length ? options.datapoints : null,
     replayVersion: options.datapoints?.length ? REPLAY_VERSION : null,

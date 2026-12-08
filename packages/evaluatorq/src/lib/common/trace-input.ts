@@ -5,6 +5,7 @@ import {
   itemsToInputMessages,
   itemsToOutputMessages,
 } from "../integrations/openresponses/otel-messages.js";
+import { resolveOrqHost } from "../orq-host.js";
 import {
   parseIsoTimestamp,
   Trace,
@@ -13,7 +14,6 @@ import {
 } from "../trace.js";
 import { envRaw } from "./env-config.js";
 import { contentPartText } from "./messages.js";
-import { orqServerUrl } from "./orq-client.js";
 import { withRetry } from "./retry.js";
 import { pythonStrip } from "./sanitize.js";
 
@@ -1228,7 +1228,7 @@ export async function fetchTraces(
   if (!key) {
     throw new Error("Missing Orq API key: set ORQ_API_KEY or pass apiKey.");
   }
-  const host = (options.baseUrl || orqServerUrl()).replace(/\/+$/, "");
+  const host = (options.baseUrl || resolveOrqHost()).replace(/\/+$/, "");
   const request: OrqRequest = {
     fetchFn: options.fetchFn ?? ((input, init) => fetch(input, init)),
     headers: { Authorization: `Bearer ${key}` },

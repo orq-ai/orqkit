@@ -5,15 +5,11 @@ import { join } from "node:path";
 
 import type { Orq } from "@orq-ai/node";
 
-import { configuredOrqHost } from "../orq-host.js";
-import { DEFAULT_ORQ_BASE_URL, envRaw } from "./env-config.js";
+import { resolveOrqHost } from "../orq-host.js";
+import { envRaw } from "./env-config.js";
 
 const INSTALL_HINT =
   "The @orq-ai/node package is not installed. Install it with: npm install @orq-ai/node (or: bun add @orq-ai/node)";
-
-export function orqServerUrl(): string {
-  return configuredOrqHost() ?? DEFAULT_ORQ_BASE_URL;
-}
 
 export async function resolveOrqClient(
   apiKey?: string | null,
@@ -33,7 +29,7 @@ export async function resolveOrqClient(
   }
   return new sdk.Orq({
     apiKey: key,
-    serverURL: baseUrl || orqServerUrl(),
+    serverURL: baseUrl || resolveOrqHost(),
   });
 }
 

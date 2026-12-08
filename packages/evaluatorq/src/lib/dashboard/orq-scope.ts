@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { performance } from "node:perf_hooks";
 
-import { orqServerUrl } from "../common/orq-client.js";
 import { codepointCompare, pythonCasefold } from "../common/sanitize.js";
+import { resolveOrqHost } from "../orq-host.js";
 
 export interface OrqProject {
   id: string;
@@ -92,7 +92,7 @@ export async function scopeCliJson(
     drop(["ORQ_WORKSPACE", "ORQ_WORKSPACE_SLUG", "ORQ_PROJECT"]);
     if (!options.useCliSession) {
       command.push("--profile", "");
-      env.ORQ_SERVER = options.server || orqServerUrl();
+      env.ORQ_SERVER = options.server || resolveOrqHost();
     }
   }
   if (options.server) command.push("--server", options.server);

@@ -16,14 +16,6 @@ export class SimulationGenerationError extends Error {
   }
 }
 
-export function tokenBudgetForItems(
-  count: number,
-  perItem: number,
-  minimum: number,
-): number {
-  return Math.max(minimum, perItem * count);
-}
-
 export interface JsonListRequest {
   client: OpenAI;
   model: string;

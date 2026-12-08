@@ -19,7 +19,6 @@ import { getField } from "../../../src/lib/common/fields.js";
 import {
   clientRoutesThroughOrq,
   MissingLLMCredentialsError,
-  orqBaseUrl,
   resolveLlmClient,
   resolveResultsBaseUrl,
 } from "../../../src/lib/common/llm-client.js";
@@ -63,6 +62,7 @@ import {
   threadBodyParam,
   warnOnce,
 } from "../../../src/lib/common/thread-context.js";
+import { resolveOrqHost } from "../../../src/lib/orq-host.js";
 
 const MANAGED = [
   "ORQ_API_KEY",
@@ -435,7 +435,7 @@ describe("llm client", () => {
 
   test("results host follows an Orq routed client only", () => {
     process.env.ORQ_BASE_URL = "https://env.orq.ai/";
-    expect(orqBaseUrl()).toBe("https://env.orq.ai");
+    expect(resolveOrqHost()).toBe("https://env.orq.ai");
     expect(resolveResultsBaseUrl({ baseURL: "https://stage/v3/router/" })).toBe(
       "https://stage",
     );
@@ -565,7 +565,9 @@ test("proxy routing requires an explicit host only for platform operations", asy
   try {
     const resolved = await resolveLlmClient();
     expect(resolved.client.baseURL).toBe("https://proxy.example/custom");
-    expect(() => orqBaseUrl()).toThrow("set ORQ_BASE_URL explicitly");
+    expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
+      "set ORQ_BASE_URL explicitly",
+    );
     expect(() => resolveResultsBaseUrl(resolved.client)).toThrow(
       "set ORQ_BASE_URL explicitly",
     );

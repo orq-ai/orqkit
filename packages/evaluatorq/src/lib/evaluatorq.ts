@@ -20,7 +20,7 @@ import {
   resolveEvaluationMode,
 } from "./common/runner-input.js";
 import { processDataPointEffect } from "./effects.js";
-import { configuredOrqHost } from "./orq-host.js";
+import { resolveOrqHost } from "./orq-host.js";
 import {
   ProgressService,
   ProgressServiceLive,
@@ -99,15 +99,18 @@ function normalizeEvaluatorParams(
   if (!Number.isInteger(parallelism) || parallelism < 1)
     throw new RangeError("datapointParallelism must be a positive integer");
   checkLlmParallelism(params.llmParallelism ?? undefined);
-  return { ...params, parallelism };
+  const baseUrl =
+    params.baseUrl ??
+    (params.sendResults !== false && process.env.ORQ_API_KEY
+      ? resolveOrqHost()
+      : undefined);
+  return { ...params, parallelism, baseUrl };
 }
 export async function evaluatorq(
   name: string,
   params: EvaluatorParams,
 ): Promise<EvaluatorqResult> {
   const normalized = normalizeEvaluatorParams(params);
-  if (normalized.sendResults !== false && process.env.ORQ_API_KEY)
-    configuredOrqHost();
   return withRunLifecycle(normalized.llmParallelism ?? undefined, () =>
     evaluatorqCore(name, normalized),
   );
@@ -134,7 +137,7 @@ async function evaluatorqCore(
   );
   const data = await resolveEvaluationData(params.data, {
     apiKey: process.env.ORQ_API_KEY,
-    baseUrl: process.env.ORQ_BASE_URL,
+    baseUrl: params.baseUrl,
   });
 
   // Initialize tracing if OTEL is configured
@@ -156,7 +159,7 @@ async function evaluatorqCore(
 
   // Only dataset fetching needs the SDK, uploads go over plain fetch.
   if (orqApiKey && "datasetId" in data) {
-    orqClient = await setupOrqClient(orqApiKey);
+    orqClient = await setupOrqClient(orqApiKey, params.baseUrl);
   }
 
   const startTime = new Date();
@@ -400,6 +403,7 @@ async function evaluatorqCore(
               new Date(),
               path,
               params.onResultsUploaded,
+              params.baseUrl,
             ),
           )
         : Effect.tap(() => Effect.void),
@@ -491,6 +495,7 @@ async function evaluatorqCore(
               new Date(),
               path,
               params.onResultsUploaded,
+              params.baseUrl,
             ),
           )
         : Effect.tap(() => Effect.void),
@@ -540,7 +545,7 @@ const evaluatorqCoreEffect = (
         );
         const data = await resolveEvaluationData(params.data, {
           apiKey: process.env.ORQ_API_KEY,
-          baseUrl: process.env.ORQ_BASE_URL,
+          baseUrl: params.baseUrl,
         });
         return { ...mode, data };
       },
@@ -575,7 +580,7 @@ const evaluatorqCoreEffect = (
 
           const orqClient = yield* _(
             Effect.tryPromise({
-              try: () => setupOrqClient(apiKey),
+              try: () => setupOrqClient(apiKey, params.baseUrl),
               catch: (error) =>
                 new Error(
                   `Failed to setup Orq client: ${error instanceof Error ? error.message : String(error)}`,
@@ -619,6 +624,7 @@ const evaluatorqCoreEffect = (
               sendResults,
               params.onResultsUploaded,
               params.onDatapointComplete,
+              params.baseUrl,
             ),
           );
         });
@@ -640,6 +646,7 @@ const evaluatorqCoreEffect = (
         sendResults,
         params.onResultsUploaded,
         params.onDatapointComplete,
+        params.baseUrl,
       );
     }),
   );
@@ -654,8 +661,6 @@ export const evaluatorqEffect = (
     return Effect.tryPromise({
       try: (signal) => {
         const normalized = normalizeEvaluatorParams(params);
-        if (normalized.sendResults !== false && process.env.ORQ_API_KEY)
-          configuredOrqHost();
         running = withRunLifecycle(
           normalized.llmParallelism ?? undefined,
           () =>
@@ -696,6 +701,7 @@ const runEvaluationEffect = (
   sendResults: boolean,
   onResultsUploaded?: (experimentUrl: string) => void,
   onDatapointComplete?: EvaluatorParams["onDatapointComplete"],
+  baseUrl?: string,
 ): Effect.Effect<EvaluatorqResult, Error, never> => {
   // Use API key from parameter or environment
   const orqApiKey = apiKey || process.env.ORQ_API_KEY;
@@ -754,6 +760,7 @@ const runEvaluationEffect = (
             new Date(),
             path,
             onResultsUploaded,
+            baseUrl,
           ),
         )
       : Effect.tap(() => Effect.void),

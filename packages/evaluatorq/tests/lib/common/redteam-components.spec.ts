@@ -116,7 +116,7 @@ test("preview forms carry process token and reject stale or cross-site requests"
   expect(requestRejected({ headers: new Headers() }, form)).not.toBeNull();
 });
 
-test("local agent cards render without an inferred platform host", async () => {
+test("local agent cards ignore a proxy-only ROUTER_BASE_URL", async () => {
   const names = ["ORQ_BASE_URL", "ROUTER_BASE_URL"];
   const saved = new Map(names.map((name) => [name, process.env[name]]));
   delete process.env.ORQ_BASE_URL;
@@ -128,7 +128,7 @@ test("local agent cards render without an inferred platform host", async () => {
       {},
     );
     expect(html).toContain("fixture");
-    expect(html).not.toContain("Open in Studio");
+    expect(html).toContain('href="https://my.orq.ai/workspace/agents/a"');
     const explicit = await redteamAgentCard(
       { target_kind: "agent", id: "a" },
       "fixture",

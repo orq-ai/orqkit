@@ -1,12 +1,11 @@
 import { Effect } from "effect";
 import { z } from "zod/v4";
 
-import { DEFAULT_ORQ_BASE_URL } from "./common/env-config.js";
 import { scrubKnownSecrets } from "./common/redact.js";
 import { withRetry } from "./common/retry.js";
 import type { FetchLike } from "./common/trace-input.js";
 import { AgentResponse } from "./contracts.js";
-import { configuredOrqHost } from "./orq-host.js";
+import { resolveOrqHost } from "./orq-host.js";
 import type { DataPoint, EvaluatorqResult, Output } from "./types.js";
 
 export interface SerializedEvaluatorScore {
@@ -214,11 +213,7 @@ export async function sendResultsToOrq(
   try {
     options.signal?.throwIfAborted();
     const payload = serializeResultsPayload(options),
-      baseUrl = (
-        options.baseUrl ??
-        configuredOrqHost() ??
-        DEFAULT_ORQ_BASE_URL
-      ).replace(/\/+$/, "");
+      baseUrl = (options.baseUrl ?? resolveOrqHost()).replace(/\/+$/, "");
     const posted = await postResults(
       `${baseUrl}/v2/spreadsheets/evaluations/receive`,
       options,
@@ -263,6 +258,7 @@ export const sendResultsToOrqEffect = (
   endTime: Date,
   path: string | undefined,
   onResultsUploaded?: (experimentUrl: string) => void,
+  baseUrl?: string,
 ): Effect.Effect<void, never, never> =>
   Effect.tryPromise({
     try: async (signal) => {
@@ -276,6 +272,7 @@ export const sendResultsToOrqEffect = (
         startTime,
         endTime,
         path,
+        baseUrl,
       });
       if (response?.experiment_url)
         onResultsUploaded?.(response.experiment_url);
