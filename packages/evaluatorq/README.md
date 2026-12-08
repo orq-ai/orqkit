@@ -863,3 +863,31 @@ try {
 ```
 
 Pass any of these targets to `simulate({ target, ... })` or `redTeam(target, options)`. The `@orq-ai/evaluatorq/contracts` entry exports shared `AgentTarget`, `AgentResponse`, `Message` types and `LLMCallConfig` for custom targets and explicit model budgets. Each `newInstance()` creates independent conversation state. PydanticAI retains its native message history; CrewAI receives the full transcript on each turn. The bridge preserves native Python output and usage, including tool records where the Python integration exposes them. Missing packages and failed workers raise errors; they do not produce a successful reply. Call `close()` when you finish to release worker processes.
+
+The Python worker reports its evaluatorq version when it starts. Versions older than 1.85.0 are rejected with an error that names the extra to install.
+
+### Coding-agent targets
+
+`CodingAgentTarget` runs a local coding-agent CLI (`claude`, `codex` or `opencode`) as the system under test. Each `respond()` starts a fresh agent process in a working directory private to the target, and `close()` removes it. With `launcher: "orq"` the agent is started through the Orq CLI's `orq launch` command, configured by the `orq` option.
+
+```typescript
+import { CodingAgentTarget } from "@orq-ai/evaluatorq/backends";
+
+const target = new CodingAgentTarget("claude", { workdir: "./fixture-repo" });
+try {
+  console.log((await target.respond([{ role: "user", content: "List the files." }])).text);
+} finally {
+  await target.close();
+}
+```
+
+Pass `container` to run every turn inside a long-lived container instead of on the host. Build the default image once with `buildImage()`, which runs `docker build` on the Dockerfile shipped in `static/coding-agent-docker` and resolves with the exit code:
+
+```typescript
+import { buildImage, CodingAgentTarget } from "@orq-ai/evaluatorq/backends";
+
+if ((await buildImage()) !== 0) throw new Error("image build failed");
+const target = new CodingAgentTarget("codex", { container: { runArgs: ["--cpus", "2"] } });
+```
+
+The agent runs with its permission prompts turned off because the container is the sandbox. Run flags that undo that isolation, such as `--privileged`, `--device`, host or shared namespaces and unconfined security profiles, are refused unless you set `allowUnsafeRunArgs: true`. Container options use the camelCase names above; Python's snake_case keys are rejected. Process cleanup on Windows uses `taskkill` and is best effort; it has not been tested on a live Windows host.

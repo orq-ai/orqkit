@@ -139,6 +139,12 @@
       "import": "./dist/lib/integrations/python-frameworks/index.js",
       "default": "./dist/lib/integrations/python-frameworks/index.js"
     },
+    "./backends": {
+      "development": "./src/lib/backends/index.ts",
+      "types": "./dist/lib/backends/index.d.ts",
+      "import": "./dist/lib/backends/index.js",
+      "default": "./dist/lib/backends/index.js"
+    },
     "./contracts": {
       "development": "./src/lib/contracts.ts",
       "types": "./dist/lib/contracts.d.ts",

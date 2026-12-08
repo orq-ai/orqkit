@@ -1,6 +1,8 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { snakeToCamel } from "../../../src/lib/common/python-json.js";
+
 /** Write `source` as a JS fake named `name` in `dir`, run by the current bun, and return its launcher. */
 export function installFake(dir: string, name: string, source: string): string {
   mkdirSync(dir, { recursive: true });
@@ -50,3 +52,23 @@ export function withEnv(
     }
   };
 }
+
+/** A Python-golden options object with TS camelCase keys; goldens predate the isolation refusal. */
+export const tsOptions = (raw: unknown) => ({
+  allowUnsafeRunArgs: true,
+  ...Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).map(([key, value]) => [
+      snakeToCamel(key),
+      value,
+    ]),
+  ),
+});
+
+/** A Python golden message with the TS option names. */
+export const tsWording = (message: string) =>
+  message
+    .replaceAll("allow_privilege_escalation=True", "allowPrivilegeEscalation")
+    .replace(/\b(extra_args|run_args|pass_env|name_prefix)\b/g, (name) =>
+      snakeToCamel(name),
+    )
+    .replaceAll("usage is None", "usage unavailable");

@@ -1,10 +1,17 @@
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { basename, dirname, join, posix, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { z } from "zod/v4";
+
+import {
+  isRelativeTo,
+  onProcessExit,
+  processHooks,
+  runExitCleanups,
+} from "../common/process.js";
 
 // src/lib/backends and dist/lib/backends both sit three levels below the package root.
 const PACKAGE_ROOT = join(
@@ -41,22 +48,23 @@ export const RESERVED_ENV = ["HOME", "PATH"] as const;
 export const HEARTBEAT_S = 30;
 export const LEASE_CHECK_S = 150;
 export const ORQ_ENV = ["ORQ_API_KEY", "ORQ_BASE_URL"] as const;
-const ISOLATION_FLAGS = new Set([
-  "--privileged",
-  "--pid=host",
-  "--network=host",
-  "--net=host",
-  "--ipc=host",
-  "--userns=host",
-  "--uts=host",
-]);
-const ISOLATION_PAIRS = new Set([
+const NAMESPACE_FLAGS = new Set([
   "--pid",
   "--network",
   "--net",
   "--ipc",
   "--userns",
   "--uts",
+  "--cgroupns",
+]);
+const UNCONFINED_SECURITY_OPTS = new Set([
+  "seccomp=unconfined",
+  "seccomp:unconfined",
+  "apparmor=unconfined",
+  "apparmor:unconfined",
+  "label=disable",
+  "label:disable",
+  "systempaths=unconfined",
 ]);
 const RESERVED_LABELS = new Set([CONTAINER_LABEL, HOST_PID_LABEL, HOST_LABEL]);
 const MANAGED_VALUE_FLAGS = new Set(["--entrypoint", "--user", "-u"]);
@@ -123,48 +131,25 @@ export function hostIds(): [number, number] {
 
 const MANAGED_MOUNTS = ["/evq-lease", "/evq-home"];
 
-function pick(
-  raw: Record<string, unknown>,
-  camel: string,
-  snake: string,
-): unknown {
-  return camel in raw ? raw[camel] : raw[snake];
-}
-
 export const DockerOptionsSchema = z
-  .preprocess(
-    (raw) => {
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-      const value = raw as Record<string, unknown>;
-      return {
-        ...value,
-        runArgs: pick(value, "runArgs", "run_args"),
-        passEnv: pick(value, "passEnv", "pass_env"),
-        namePrefix: pick(value, "namePrefix", "name_prefix"),
-        allowPrivilegeEscalation: pick(
-          value,
-          "allowPrivilegeEscalation",
-          "allow_privilege_escalation",
-        ),
-      };
-    },
-    z.object({
-      image: z.string().default(DEFAULT_CODING_AGENT_IMAGE),
-      binary: z.string().default("docker"),
-      context: z.string().nullable().default(null),
-      workdir: z.string().default("/work"),
-      namePrefix: z.string().default("evq"),
-      runArgs: z.array(z.string()).default(() => []),
-      passEnv: z.array(z.string()).nullable().default(null),
-      allowPrivilegeEscalation: z.boolean().default(false),
-    }),
-  )
+  .object({
+    image: z.string().default(DEFAULT_CODING_AGENT_IMAGE),
+    binary: z.string().default("docker"),
+    context: z.string().nullable().default(null),
+    workdir: z.string().default("/work"),
+    namePrefix: z.string().default("evq"),
+    runArgs: z.array(z.string()).default(() => []),
+    passEnv: z.array(z.string()).nullable().default(null),
+    allowPrivilegeEscalation: z.boolean().default(false),
+    allowUnsafeRunArgs: z.boolean().default(false),
+  })
+  .strict()
   .superRefine((opts, ctx) => {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(opts.namePrefix))
       ctx.addIssue({
         code: "custom",
         path: ["namePrefix"],
-        message: "name_prefix must be a Docker-safe single path component",
+        message: "namePrefix must be a Docker-safe single path component",
       });
     const workdirError = workdirProblem(opts.workdir);
     if (workdirError)
@@ -189,6 +174,13 @@ export const DockerOptionsSchema = z
         path: ["runArgs"],
         message: runArgsError,
       });
+    const unsafe = isolationBreakingFlags(opts.runArgs);
+    if (unsafe.length && !opts.allowUnsafeRunArgs)
+      ctx.addIssue({
+        code: "custom",
+        path: ["runArgs"],
+        message: `runArgs ${unsafe.map(pyRepr).join(", ")} undo the container isolation; set allowUnsafeRunArgs to run them anyway`,
+      });
   });
 
 export type DockerOptions = Readonly<z.infer<typeof DockerOptionsSchema>>;
@@ -199,7 +191,7 @@ export function dockerOptions(input: DockerOptionsInput = {}): DockerOptions {
   const parsed = DockerOptionsSchema.parse(input);
   if (rawEnvironmentFlags(parsed.runArgs).length)
     console.warn(
-      "DockerOptions.run_args contains raw environment flags; these bypass pass_env filtering",
+      "DockerOptions.runArgs contains raw environment flags; these bypass passEnv filtering",
     );
   Object.freeze(parsed.runArgs);
   if (parsed.passEnv) Object.freeze(parsed.passEnv);
@@ -353,22 +345,26 @@ function partition(arg: string): [string, boolean, string] {
 export function isolationBreakingFlags(runArgs: readonly string[]): string[] {
   const found: string[] = [];
   runArgs.forEach((arg, i) => {
-    const [flag, eq, value] = partition(arg);
-    const privilegedEnabled =
-      flag === "--privileged" &&
-      eq &&
-      ["1", "t", "true"].includes(value.toLowerCase());
+    const [flag, eq, inline] = partition(arg);
     const next = runArgs[i + 1];
-    if (
-      ISOLATION_FLAGS.has(arg) ||
-      privilegedEnabled ||
-      arg.startsWith("--cap-add")
-    )
+    const value = eq ? inline : (next ?? "");
+    const shown = eq || next === undefined ? arg : `${arg} ${next}`;
+    if (flag === "--privileged") {
+      if (!eq || ["1", "t", "true"].includes(inline.toLowerCase()))
+        found.push(arg);
+    } else if (flag.startsWith("--cap-add") || flag.startsWith("--device"))
       found.push(arg);
-    else if (flag === "--volumes-from")
-      found.push(eq ? arg : next !== undefined ? `${arg} ${next}` : arg);
-    else if (ISOLATION_PAIRS.has(arg) && next === "host")
-      found.push(`${arg} host`);
+    else if (flag === "--volumes-from") found.push(shown);
+    else if (
+      NAMESPACE_FLAGS.has(flag) &&
+      (value === "host" || value.startsWith("container:"))
+    )
+      found.push(shown);
+    else if (
+      flag === "--security-opt" &&
+      UNCONFINED_SECURITY_OPTS.has(value.toLowerCase())
+    )
+      found.push(shown);
   });
   return found;
 }
@@ -380,12 +376,6 @@ function mountFields(value: string): Record<string, string> {
     fields[key] = fieldValue;
   }
   return fields;
-}
-
-function isRelativeTo(path: string, root: string): boolean {
-  return (
-    path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
-  );
 }
 
 /** Bind-mount host sources outside `root`, and relative host sources. */
@@ -501,7 +491,7 @@ function managedRunArgsProblem(
   });
   if (!violations.length) return null;
   return (
-    "run_args cannot override evaluatorq-managed entrypoint, user, auto-remove, lease/home mounts, " +
+    "runArgs cannot override evaluatorq-managed entrypoint, user, auto-remove, lease/home mounts, " +
     "or no-new-privileges unless privilege escalation is enabled: " +
     violations.map(pyRepr).join(", ")
   );
@@ -550,34 +540,19 @@ export interface LiveContainer {
 /** Every container this process started and has not removed. */
 export const LIVE_CONTAINERS = new Map<string, LiveContainer>();
 export const BEAT_WARNED = new Set<string>();
-const processCleanups = new Set<() => void>();
-
-export function registerProcessCleanup(cleanup: () => void): () => void {
-  processCleanups.add(cleanup);
-  containerRuntime.installExitHooks();
-  return () => {
-    processCleanups.delete(cleanup);
-  };
-}
 
 interface HookState {
-  exitInstalled: boolean;
-  signalsInstalled: boolean;
   heartbeat: ReturnType<typeof setInterval> | null;
   counter: number;
-  handlers: [NodeJS.Signals, (signal: NodeJS.Signals) => void][];
 }
 export const hookState: HookState = {
-  exitInstalled: false,
-  signalsInstalled: false,
   heartbeat: null,
   counter: 0,
-  handlers: [],
 };
 
 /** Seams tests replace: process cleanup hooks, the heartbeat, removal and the clock. */
 export const containerRuntime = {
-  installExitHooks: () => installExitHooks(),
+  installExitHooks: () => processHooks.install(),
   startHeartbeat: () => startHeartbeat(),
   removeContainers: (
     binary: string,
@@ -586,10 +561,6 @@ export const containerRuntime = {
     options?: { timeoutS?: number },
   ): string[] => removeContainers(binary, context, names, options),
   monotonic: (): number => performance.now() / 1000,
-  signals: (): NodeJS.Signals[] =>
-    process.platform === "win32"
-      ? ["SIGINT", "SIGTERM"]
-      : ["SIGINT", "SIGTERM", "SIGHUP"],
 };
 
 /** Track a container and ensure process cleanup and heartbeat are active. */
@@ -793,18 +764,10 @@ export async function removeContainersAsync(
 }
 
 /** Remove registered containers; bound signal cleanup so termination can proceed. */
-export function removeAll(
+function removeLiveContainers(
   reason: string,
   options: { maxCleanupS?: number } = {},
 ): void {
-  for (const cleanup of [...processCleanups]) {
-    processCleanups.delete(cleanup);
-    try {
-      cleanup();
-    } catch (error) {
-      console.warn(`Process cleanup failed: ${String(error)}`);
-    }
-  }
   const deadline =
     options.maxCleanupS !== undefined
       ? containerRuntime.monotonic() + options.maxCleanupS
@@ -894,43 +857,6 @@ export function startHeartbeat(): void {
   hookState.heartbeat.unref();
 }
 
-/**
- * A signal handler that cleans up, then chains to `previous` or, when nothing
- * else listens for the signal, restores the default action and re-raises it.
- */
-export function makeSignalHandler(
-  previous?: (signal: NodeJS.Signals) => void,
-): (signal: NodeJS.Signals) => void {
-  const handler = (signal: NodeJS.Signals): void => {
-    removeAll(signal, { maxCleanupS: 5 });
-    if (previous) {
-      previous(signal);
-      return;
-    }
-    if (process.listenerCount(signal) <= 1) {
-      process.removeListener(signal, handler);
-      process.kill(process.pid, signal);
-    }
-  };
-  return handler;
-}
-
-/** Install exit cleanup and termination signal hooks once. */
-export function installExitHooks(): void {
-  if (!hookState.exitInstalled) {
-    hookState.exitInstalled = true;
-    process.once("exit", () => removeAll("atexit"));
-  }
-  if (!hookState.signalsInstalled) {
-    hookState.signalsInstalled = true;
-    for (const signal of containerRuntime.signals()) {
-      const handler = makeSignalHandler();
-      hookState.handlers.push([signal, handler]);
-      process.on(signal, handler);
-    }
-  }
-}
-
 /** Whether a PID exists or is inaccessible to this process. */
 export function pidAlive(pid: number): boolean {
   try {
@@ -990,3 +916,8 @@ export async function sweepOrphans(
   }
   await removeContainersAsync(binary, context, dead);
 }
+
+onProcessExit(removeLiveContainers);
+
+/** Run process cleanups, then remove every registered container. */
+export const removeAll = runExitCleanups;

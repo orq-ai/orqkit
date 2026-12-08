@@ -28,6 +28,7 @@ import {
   containerRuntime,
   LIVE_CONTAINERS,
 } from "../../../src/lib/backends/container.js";
+import { processHooks } from "../../../src/lib/common/process.js";
 import { type Message, MessageSchema } from "../../../src/lib/contracts.js";
 import { installFake, withEnv } from "./fakes.js";
 
@@ -77,6 +78,7 @@ if (sub === "rm") {
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 const original = { ...containerRuntime };
+const originalHooks = { ...processHooks };
 let dir: string;
 let docker: string;
 let restore: () => void;
@@ -92,6 +94,7 @@ beforeEach(() => {
     FAKE_STDOUT: join(FIXTURES, "claude_tool.jsonl"),
   });
   containerRuntime.installExitHooks = () => {};
+  processHooks.install = () => {};
   containerRuntime.startHeartbeat = () => {};
   warn = spyOn(console, "warn").mockImplementation(() => {});
   spyOn(console, "error").mockImplementation(() => {});
@@ -101,6 +104,7 @@ afterEach(async () => {
   for (const t of targets.splice(0)) await t.close();
   restore();
   Object.assign(containerRuntime, original);
+  Object.assign(processHooks, originalHooks);
   LIVE_CONTAINERS.clear();
   warn.mockRestore();
   rmSync(dir, { recursive: true, force: true });
