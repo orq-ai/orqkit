@@ -68,6 +68,43 @@ test("session search filters source, project and confirmed conversation text", a
   }
 });
 
+test("a walk cut short by the deadline still scans the files it found", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "session-search-partial-")),
+    previous = process.env.CODEX_HOME;
+  let tick = 0;
+  const clock = spyOn(performance, "now").mockImplementation(() => tick++);
+  try {
+    process.env.CODEX_HOME = dir;
+    const root = join(dir, "sessions");
+    await mkdir(root);
+    for (let i = 0; i < 20; i++)
+      await writeFile(
+        join(root, `rollout-${i}.jsonl`),
+        JSON.stringify({ type: "session_meta", payload: { id: `s${i}` } }),
+      );
+    clearSummaryCache();
+    const found = await searchSessions(
+      {
+        sources: ["codex"],
+        start: null,
+        end: null,
+        projectDir: null,
+        text: null,
+        limit: 50,
+      },
+      { deadlineMs: 20 },
+    );
+    expect(found.complete).toBe(false);
+    expect(found.candidateFiles).toBeLessThan(20);
+    expect(found.sessions.length).toBeGreaterThan(0);
+  } finally {
+    clock.mockRestore();
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a non-ASCII needle prefilters raw files and keeps escaped ones", async () => {
   const dir = await mkdtemp(join(tmpdir(), "session-search-utf8-")),
     previous = process.env.CODEX_HOME,

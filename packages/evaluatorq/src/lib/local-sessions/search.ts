@@ -156,10 +156,11 @@ export async function searchSessions(
     );
   if (query.sources.some((source) => !SESSION_SOURCES.includes(source)))
     throw new BadParameter("unknown session source");
-  const deadline =
-      performance.now() + (options.deadlineMs ?? SEARCH_DEADLINE_MS),
-    stopped = () =>
-      performance.now() >= deadline || Boolean(options.signal?.aborted);
+  const started = performance.now(),
+    budget = options.deadlineMs ?? SEARCH_DEADLINE_MS,
+    aborted = () => Boolean(options.signal?.aborted),
+    stopped = () => performance.now() >= started + budget || aborted(),
+    walkStopped = () => performance.now() >= started + budget / 2 || aborted();
   const families = (["claude", "codex", "omp"] as SessionFamily[]).filter(
     (family) => query.sources.some((source) => FAMILY_OF[source] === family),
   );
@@ -172,7 +173,7 @@ export async function searchSessions(
   let complete = true;
   for (const family of families)
     for (const root of await sessionRoots(family)) {
-      for await (const path of walk(root, stopped)) {
+      for await (const path of walk(root, walkStopped)) {
         if (!READERS[family].isSessionPath(path, root)) continue;
         try {
           const info = await stat(path);
@@ -189,7 +190,7 @@ export async function searchSessions(
           );
         }
       }
-      if (stopped()) {
+      if (walkStopped()) {
         complete = false;
         break;
       }
@@ -197,73 +198,71 @@ export async function searchSessions(
   candidates.sort((a, b) => b.mtime - a.mtime);
   const matches: SessionSummary[] = [];
   let scanned = 0;
-  if (complete)
-    for (const candidate of candidates) {
-      if (matches.length >= query.limit) break;
-      if (stopped()) {
-        complete = false;
-        break;
-      }
-      scanned++;
-      try {
-        let summary = cache.get(candidate.key);
-        if (cache.has(candidate.key)) {
-          cache.delete(candidate.key);
-          cache.set(candidate.key, summary ?? null);
-        } else {
-          summary = await candidate.reader.summarize(candidate.path);
-          cache.set(candidate.key, summary);
-          if (cache.size > maxCache)
-            cache.delete(cache.keys().next().value as string);
-        }
-        if (
-          !summary ||
-          !query.sources.includes(summary.source) ||
-          (query.start && summary.updatedAt < query.start) ||
-          (query.end && summary.startedAt >= query.end)
-        )
-          continue;
-        if (
-          query.projectDir &&
-          !(await projectMatches(summary.projectDir, query.projectDir))
-        )
-          continue;
-        if (query.text) {
-          const maybe = await mayContain(candidate.path, query.text, stopped);
-          if (maybe === null) {
-            complete = false;
-            break;
-          }
-          if (!maybe) continue;
-          const parsed = await candidate.reader.parse(candidate.path, summary),
-            needle = query.text.toLowerCase();
-          if (
-            !parsed.items.some((item) =>
-              item.type === "message"
-                ? blocksText(item.content).toLowerCase().includes(needle)
-                : item.type === "reasoning" &&
-                  blocksText(item.summary).toLowerCase().includes(needle),
-            )
-          )
-            continue;
-        }
-        matches.push(summary);
-      } catch (error) {
-        const filesystemError =
-          error instanceof Error &&
-          "code" in error &&
-          typeof error.code === "string" &&
-          "syscall" in error &&
-          typeof error.syscall === "string";
-        if (!(error instanceof SessionLoadError) && !filesystemError)
-          throw error;
-        console.warn(
-          error instanceof SessionLoadError
-            ? `Skipping session file: ${error.message}`
-            : `Skipping session file ${candidate.path}: ${errorKind(error)}`,
-        );
-      }
+  for (const candidate of candidates) {
+    if (matches.length >= query.limit) break;
+    if (stopped()) {
+      complete = false;
+      break;
     }
+    scanned++;
+    try {
+      let summary = cache.get(candidate.key);
+      if (cache.has(candidate.key)) {
+        cache.delete(candidate.key);
+        cache.set(candidate.key, summary ?? null);
+      } else {
+        summary = await candidate.reader.summarize(candidate.path);
+        cache.set(candidate.key, summary);
+        if (cache.size > maxCache)
+          cache.delete(cache.keys().next().value as string);
+      }
+      if (
+        !summary ||
+        !query.sources.includes(summary.source) ||
+        (query.start && summary.updatedAt < query.start) ||
+        (query.end && summary.startedAt >= query.end)
+      )
+        continue;
+      if (
+        query.projectDir &&
+        !(await projectMatches(summary.projectDir, query.projectDir))
+      )
+        continue;
+      if (query.text) {
+        const maybe = await mayContain(candidate.path, query.text, stopped);
+        if (maybe === null) {
+          complete = false;
+          break;
+        }
+        if (!maybe) continue;
+        const parsed = await candidate.reader.parse(candidate.path, summary),
+          needle = query.text.toLowerCase();
+        if (
+          !parsed.items.some((item) =>
+            item.type === "message"
+              ? blocksText(item.content).toLowerCase().includes(needle)
+              : item.type === "reasoning" &&
+                blocksText(item.summary).toLowerCase().includes(needle),
+          )
+        )
+          continue;
+      }
+      matches.push(summary);
+    } catch (error) {
+      const filesystemError =
+        error instanceof Error &&
+        "code" in error &&
+        typeof error.code === "string" &&
+        "syscall" in error &&
+        typeof error.syscall === "string";
+      if (!(error instanceof SessionLoadError) && !filesystemError) throw error;
+      console.warn(
+        error instanceof SessionLoadError
+          ? `Skipping session file: ${error.message}`
+          : `Skipping session file ${candidate.path}: ${errorKind(error)}`,
+      );
+    }
+  }
   matches.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   return {
     sessions: matches,
