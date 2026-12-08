@@ -201,9 +201,9 @@ export async function finishConsumedUpload(
   try {
     if (!(await cleanupSessionUpload(runsDir, value)))
       await retainUploadedSource(runsDir, value);
-  } catch {
+  } catch (error) {
     warn(
-      "Could not finish cleanup or retention of an Insights uploaded source.",
+      `Could not finish cleanup or retention of an Insights uploaded source: ${errorText(error)}`,
     );
   }
 }

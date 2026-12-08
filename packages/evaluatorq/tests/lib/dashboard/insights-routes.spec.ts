@@ -331,9 +331,30 @@ test("previews reject a missing path and an unapproved Finder export", async () 
     ["finder_path", join(root, "elsewhere.json")],
   ])) as Response;
   expect(finder.status).toBe(422);
-  expect(await finder.text()).toContain(
-    "Could not read a valid Finder export.",
-  );
+  expect(await finder.text()).toContain("Finder exports must be in");
+});
+
+test("uploads are refused on Windows with a clear reason", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const routes = handler({ platform: "win32" });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("not supported yet"),
+    );
+    for (const path of ["/insights/uploads", "/insights/sessions/snapshot"]) {
+      const url = new URL(`http://localhost${path}`);
+      const response = (await routes(
+        new Request(url.href, { method: "POST", body: new FormData() }),
+        url,
+      )) as Response;
+      expect(response.status).toBe(501);
+      expect(((await response.json()) as { error: string }).error).toContain(
+        "macOS or Linux",
+      );
+    }
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 test("uploads need a CSRF token and a file", async () => {
