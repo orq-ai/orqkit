@@ -1,7 +1,7 @@
 import type { Orq } from "@orq-ai/node";
 
 import { extractUsage, type Usage } from "./contracts.js";
-import { configuredOrqHost } from "./orq-host.js";
+import { resolveOrqHost } from "./orq-host.js";
 
 /**
  * Options for invoking a deployment.
@@ -54,7 +54,7 @@ async function getOrCreateClient(): Promise<Orq> {
 
   try {
     const client = await import("@orq-ai/node");
-    const serverURL = configuredOrqHost() ?? "https://my.orq.ai";
+    const serverURL = resolveOrqHost();
 
     cachedClient = new client.Orq({ apiKey, serverURL });
     return cachedClient;

@@ -3,12 +3,16 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { camelToSnake } from "../../../src/lib/common/python-json.js";
 import {
   listManifests,
   manifestJson,
   startManifest,
 } from "../../../src/lib/common/run-manifest.js";
-import { RunManifestSchema } from "../../../src/lib/contracts.js";
+import {
+  RunManifestObject,
+  RunManifestSchema,
+} from "../../../src/lib/contracts.js";
 
 const golden = readFileSync(
   join(import.meta.dir, "fixtures", "run-manifest-golden.json"),
@@ -32,6 +36,15 @@ describe("run manifest sidecar interop with Python", () => {
     expect(manifest.summary?.vulnerabilityRate).toBe(0.25);
     expect(manifest.summary?.scorerAverages).toEqual({ a_b: 0.5 });
     expect(manifest.summaryVersion).toBe(1);
+  });
+
+  test("writes every RunManifest field", () => {
+    const written = JSON.parse(
+      manifestJson(RunManifestSchema.parse(JSON.parse(golden))),
+    );
+    expect(Object.keys(written).sort()).toEqual(
+      Object.keys(RunManifestObject.shape).map(camelToSnake).sort(),
+    );
   });
 
   test("writes back byte-identical to Python's model_dump_json", () => {

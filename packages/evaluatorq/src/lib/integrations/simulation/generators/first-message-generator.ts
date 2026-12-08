@@ -31,6 +31,7 @@ import {
 import type { LLMCallConfig, Usage } from "../../../contracts.js";
 import { createRouterClient } from "../client.js";
 import { resolveSimLlmConfig, simRoleConfig } from "../config.js";
+import { resolveLLMMaxTokens } from "../defaults.js";
 import { recordLLMInput, withLLMSpan, withSimulationSpan } from "../tracing.js";
 import type { Persona, Scenario } from "../types.js";
 import {
@@ -40,8 +41,6 @@ import {
 import { SimulationGenerationError } from "./structured-call.js";
 
 // Temperature setting for message generation
-
-const MAX_OUTPUT_TOKENS = 500;
 
 const TIMEOUT_MS = 60_000;
 
@@ -201,13 +200,14 @@ Keep it natural - this is how they would actually open a conversation.`;
             { role: "user", content: userPrompt },
           ];
 
+        const maxTokens = resolveLLMMaxTokens();
         for (let attempt = 1; attempt <= CONTENT_ATTEMPTS; attempt++) {
           const response = await withLLMSpan(
             {
               model: this.model,
               operation: "responses",
               temperature: this.llmConfig.temperature ?? undefined,
-              maxTokens: MAX_OUTPUT_TOKENS,
+              maxTokens,
               purpose: "first_message",
             },
             async (llmSpan) => {
@@ -227,7 +227,7 @@ Keep it natural - this is how they would actually open a conversation.`;
                     messages: llmMessages,
                     span: llmSpan,
                     timeoutMs: this.llmConfig.resolveTimeoutMs(TIMEOUT_MS),
-                    maxOutputTokens: MAX_OUTPUT_TOKENS,
+                    maxOutputTokens: maxTokens,
                     ...this.llmConfig.setValues(
                       "temperature",
                       "reasoningEffort",
@@ -247,7 +247,7 @@ Keep it natural - this is how they would actually open a conversation.`;
           if (responsesStopReason(response) === "length") {
             // The same limit would truncate again, so this is not retried.
             throw new FirstMessageGenerationError(
-              `FirstMessageGenerator: response truncated at max_tokens=${MAX_OUTPUT_TOKENS}`,
+              `FirstMessageGenerator: response truncated at max_tokens=${maxTokens}`,
             );
           }
 

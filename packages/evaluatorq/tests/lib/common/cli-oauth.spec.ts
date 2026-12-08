@@ -8,7 +8,6 @@ import { join } from "node:path";
 import {
   buildCliOauthClients,
   cliProcess,
-  listOauthSessions,
   OrqCLIError,
   oauthSubject,
   type ProcessResult,
@@ -566,34 +565,4 @@ it("checks OAuth identity asynchronously without blocking timers", async () => {
   } finally {
     clearTimeout(timer);
   }
-});
-
-it("checks non-ok OAuth sessions concurrently", async () => {
-  const waiting: (() => void)[] = [];
-  cliProcess.runAsync = async (args, options) => {
-    calls.push({ args, options });
-    if (args.includes("sessions"))
-      return {
-        returncode: 0,
-        stderr: "",
-        stdout: JSON.stringify({
-          sessions: [
-            { host: "one", server: "https://one.example", status: "refresh" },
-            { host: "two", server: "https://two.example", status: "refresh" },
-          ],
-        }),
-      };
-    await new Promise<void>((done) => {
-      waiting.push(done);
-      if (waiting.length === 2) for (const release of waiting) release();
-    });
-    return {
-      returncode: 0,
-      stderr: "",
-      stdout: JSON.stringify({ authenticated: true }),
-    };
-  };
-  const sessions = await listOauthSessions();
-  expect(sessions.map((session) => session.status)).toEqual(["valid", "valid"]);
-  expect(calls).toHaveLength(3);
 });

@@ -14,8 +14,6 @@ import { join } from "node:path";
 
 import {
   readJsonCached,
-  reportId,
-  resolve,
   resolveManifest,
   scan,
 } from "../../../src/lib/common/dashboard/library.js";
@@ -62,16 +60,6 @@ const rtSummary = (total: number) => ({
   vulnerabilityRate: 0,
   resistanceRate: 1,
   testedAgents: [],
-});
-
-describe("resolve", () => {
-  it("round-trips a report id and misses to null", async () => {
-    const rt = await runsDir();
-    const p = join(rt, "redteam_20260101_000000.json");
-    await write(p, redteamPayload());
-    expect(await resolve(reportId(p), [rt])).toBe(p);
-    expect(await resolve("deadbeef", [rt])).toBeNull();
-  });
 });
 
 describe("readJsonCached", () => {
@@ -199,7 +187,6 @@ describe("scan manifests", () => {
     expect(card?.path).toBeNull();
     expect(card?.status).toBe("running");
     expect(card?.stage).toBe("Simulating");
-    expect(await resolve(card?.id as string, [rt])).toBeNull();
     const manifest = await resolveManifest(card?.id as string, [rt]);
     expect(manifest?.runName).toBe("in-flight");
   });

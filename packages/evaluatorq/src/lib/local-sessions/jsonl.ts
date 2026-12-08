@@ -1,6 +1,7 @@
 import { open, readFile, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
 
+import { getField } from "../common/fields.js";
 import { parseIso } from "../formats/time.js";
 import {
   type ParsedSession,
@@ -8,6 +9,16 @@ import {
   type SessionSource,
   type SessionSummary,
 } from "./models.js";
+
+/** The error's class plus any filesystem code; never its message, which can quote session text. */
+export function errorKind(error: unknown): string {
+  const name = error instanceof Error ? error.name : "Error",
+    code = getField(error, "code"),
+    syscall = getField(error, "syscall");
+  return typeof code === "string"
+    ? `${name} ${code}${typeof syscall === "string" ? ` ${syscall}` : ""}`
+    : name;
+}
 
 export const HEAD_BYTES = 262144;
 export const TAIL_BYTES = 262144;
@@ -139,7 +150,7 @@ export async function summarizeSession(
   } catch (error) {
     if (error instanceof SessionLoadError) throw error;
     throw new SessionLoadError(
-      `${path}: unreadable session (${error instanceof Error ? error.name : "Error"})`,
+      `${path}: unreadable session (${errorKind(error)})`,
     );
   }
 }
@@ -162,7 +173,7 @@ export async function parseSession(
   } catch (error) {
     if (error instanceof SessionLoadError) throw error;
     throw new SessionLoadError(
-      `${path}: unreadable session (${error instanceof Error ? error.name : "Error"})`,
+      `${path}: unreadable session (${errorKind(error)})`,
     );
   }
 }

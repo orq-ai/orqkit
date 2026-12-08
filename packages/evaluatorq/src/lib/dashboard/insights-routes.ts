@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { realpath, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -59,7 +59,6 @@ import {
   type FacetCatalogue,
   FacetCatalogueSchema,
   FacetSelection,
-  Snapshot,
 } from "../trace-finder/models.js";
 import { OrqTraceSource } from "../trace-finder/orq-source.js";
 import {
@@ -86,7 +85,8 @@ import {
   getFinderExportsDir,
   InsightsLaunchSpec,
   launchInsights,
-  readApprovedFinderExport,
+  readFinderSource,
+  readSnapshotSource,
   reconcileStaleWorker,
 } from "./insights-launch.js";
 import {
@@ -111,10 +111,8 @@ import {
 } from "./insights-trace-source.js";
 import {
   cleanupExpiredUploads,
-  isUploadedSource,
   limitRequestBody,
   MAX_INSIGHTS_UPLOAD_BYTES,
-  readUploadedSource,
   receiveUpload,
   recentTraceFiles,
   SNAPSHOT_TOO_LARGE_MESSAGE,
@@ -182,7 +180,11 @@ export interface InsightsRouteDeps {
     scope: { workspace: string | null; project: string | null },
     windowDays: number,
   ) => Promise<FacetCatalogue>;
+  platform?: NodeJS.Platform;
 }
+
+const UPLOADS_UNSUPPORTED =
+  "Insights file uploads need macOS or Linux; Windows is not supported yet.";
 
 const html = (body: string, status = 200) =>
   new Response(body, {
@@ -204,6 +206,13 @@ const alert = (message: string, status: number) =>
 
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/** Log why a source could not be read and give the user the same reason. */
+function sourceError(message: string, error: unknown): string {
+  const reason = errorText(error);
+  console.warn(`${message} ${reason}`);
+  return `${message} ${reason}`;
+}
 
 function validationMessage(error: unknown): string {
   const issues = (error as { issues?: { message: string }[] } | null)?.issues;
@@ -546,6 +555,8 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
   const launch = deps.launch ?? launchInsights;
   const entryFor = deps.catalogueEntry ?? catalogueEntry;
   const groupsFor = deps.modelGroups ?? modelGroups;
+  const uploadsSupported = (deps.platform ?? process.platform) !== "win32";
+  if (!uploadsSupported) console.warn(UPLOADS_UNSUPPORTED);
   const latestSearch = new Map<string, AbortController>();
   const runMetadata = new Map<string, { stamp: string; value: RunMetadata }>();
   const safeRunId = (id: string) =>
@@ -1098,9 +1109,9 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
       return html(
         renderRecentFiles(await recentTraceFiles(runsDir(), finderDir())),
       );
-    } catch {
+    } catch (error) {
       return html(
-        '<p class="insights-error" role="status">Recent trace files could not be loaded.</p>',
+        `<p class="insights-error" role="status">${esc(sourceError("Recent trace files could not be loaded.", error))}</p>`,
         422,
       );
     }
@@ -1127,9 +1138,10 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
     if (!(file instanceof Blob) || !(file as File).name)
       return json({ error: "Choose a JSON file to upload." }, 422);
     try {
-      const [kind, contents] = await receiveUpload(file);
+      const [kind, contents, traceCount] = await receiveUpload(file);
       const path = await storeUpload(runsDir(), contents, kind, {
         displayName: (file as File).name,
+        traceCount,
       });
       return json({ kind, path }, 201);
     } catch (error) {
@@ -1162,29 +1174,23 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
     let classifierQuestions: Record<string, Record<string, unknown>> | null;
     try {
       classifierQuestions = snapshotClassifierQuestions(form);
-    } catch {
-      return alert("Could not read the selected classifier questions.", 422);
+    } catch (error) {
+      return alert(
+        sourceError("Could not read the selected classifier questions.", error),
+        422,
+      );
     }
     let coverage: Record<string, unknown>;
     try {
-      const path = expandUser(rawPath);
-      const directory = runsDir();
-      const snapshot = (await isUploadedSource(directory, path))
-        ? new Snapshot(
-            JSON.parse(
-              (await readUploadedSource(directory, path, "snapshot")).toString(
-                "utf8",
-              ),
-            ),
-          )
-        : (await readSnapshot(path)).snapshot;
+      const snapshot = await readSnapshotSource(runsDir(), rawPath);
       coverage = (await projectionCoverage(snapshotDocuments(snapshot), {
         traceInputChars,
         classifierModel,
         ...(classifierQuestions ? { classifierQuestions } : {}),
       })) as unknown as Record<string, unknown>;
-    } catch {
-      return alert("Could not read a valid local trace snapshot.", 422);
+    } catch (error) {
+      console.warn(`Could not preview the trace snapshot: ${errorText(error)}`);
+      return alert(errorText(error), 422);
     }
     if (!coverage.nTraces)
       return alert("This trace snapshot contains no traces.", 422);
@@ -1304,32 +1310,11 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
       return alert("Choose a Finder export.", 422);
     let matched: number;
     try {
-      const directory = runsDir();
-      const root = await realpath(finderDir()).catch(() =>
-        resolve(finderDir()),
-      );
-      const requested = expandUser(rawPath);
-      const joined = isAbsolute(requested) ? requested : join(root, requested);
-      const path = await realpath(joined).catch(() => resolve(joined));
-      let contents: Buffer;
-      if (await isUploadedSource(directory, path))
-        contents = await readUploadedSource(directory, path, "finder");
-      else {
-        if (dirname(path) !== root)
-          throw new Error(
-            "Finder exports must be in the approved directory or use a validated upload.",
-          );
-        contents = await readApprovedFinderExport(root, path);
-      }
-      matched = new RunExport(
-        JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(contents)),
-      ).matchedTraceIds.length;
+      matched = (await readFinderSource(runsDir(), finderDir(), rawPath))
+        .exported.matchedTraceIds.length;
     } catch (error) {
       console.warn(`Could not preview Finder export: ${errorText(error)}`);
-      return alert(
-        `Could not read a valid Finder export. ${errorText(error)}`,
-        422,
-      );
+      return alert(errorText(error), 422);
     }
     return html(
       `<p class="insights-projection" role="status">Finder export is ready with ${matched.toLocaleString("en-US")} matched traces.</p>`,
@@ -1677,6 +1662,11 @@ export function insightsRoutes(deps: InsightsRouteDeps = {}) {
       if (path === "/insights/models") return models(url);
     }
     if (method === "POST") {
+      if (
+        !uploadsSupported &&
+        (path === "/insights/uploads" || path === "/insights/sessions/snapshot")
+      )
+        return json({ error: UPLOADS_UNSUPPORTED }, 501);
       if (path === "/insights/uploads") return upload(req);
       if (path === "/insights/snapshot-preview") return snapshotPreview(req);
       if (path === "/insights/sessions/directories")

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 import { manifestJson } from "../../src/lib/common/run-manifest.js";
 import { RunManifestSchema } from "../../src/lib/contracts.js";
+import { SDK_MODELS_SOURCE } from "../../src/lib/formats/sdk-models.js";
 import { SimulationRun } from "../../src/lib/integrations/simulation/run-store.js";
 import { PairwiseRun } from "../../src/lib/pairwise-run.js";
 import { RedTeamReport } from "../../src/lib/redteam/reports/models.js";
@@ -80,4 +81,16 @@ describe.skipIf(!python)("Python loads TS-written files", () => {
     expect(result.stderr).toBe("");
     expect(result.stdout.trim().split("\n")).toHaveLength(pairs.length);
   }, 30_000);
+
+  test("the SDK models copy matches the installed Python SDK", () => {
+    const result = spawnSync(
+      python as string,
+      [
+        "-c",
+        `import importlib.metadata as m; print(m.version("${SDK_MODELS_SOURCE.package}"))`,
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(result.stdout.trim()).toBe(SDK_MODELS_SOURCE.version);
+  });
 });
