@@ -11,6 +11,7 @@ import {
 } from "node:path";
 
 import { blocksText } from "./items.js";
+import { errorKind } from "./jsonl.js";
 import {
   FAMILY_OF,
   MAX_SELECTED_SESSIONS,
@@ -93,14 +94,19 @@ async function* walk(
     }
   }
 }
+const ESCAPED_NON_ASCII = /\\u(?!00[0-7])[0-9a-f]{4}/;
+
 async function mayContain(
   path: string,
   text: string,
   stopped: () => boolean,
 ): Promise<boolean | null> {
   if (stopped()) return null;
-  if (!Array.from(text).every((char) => (char.codePointAt(0) ?? 0) <= 127))
-    return true;
+  const decoder = Array.from(text).every(
+    (char) => (char.codePointAt(0) ?? 0) <= 127,
+  )
+    ? null
+    : new TextDecoder();
   const file = await open(path, "r"),
     needle = text.toLowerCase(),
     needles = [needle, JSON.stringify(needle).slice(1, -1)],
@@ -112,9 +118,16 @@ async function mayContain(
       if (stopped()) return null;
       const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
       if (!bytesRead) return false;
-      const window =
-        carry + buffer.subarray(0, bytesRead).toString("latin1").toLowerCase();
+      const chunk = buffer.subarray(0, bytesRead),
+        window =
+          carry +
+          (decoder
+            ? decoder.decode(chunk, { stream: true })
+            : chunk.toString("latin1")
+          ).toLowerCase();
       if (needles.some((value) => window.includes(value))) return true;
+      // An escaped non-ASCII character cannot be case-folded here.
+      if (decoder && ESCAPED_NON_ASCII.test(window)) return true;
       carry = overlap > 0 ? window.slice(-overlap) : "";
     }
   } finally {
@@ -193,7 +206,10 @@ export async function searchSessions(
       scanned++;
       try {
         let summary = cache.get(candidate.key);
-        if (summary === undefined && !cache.has(candidate.key)) {
+        if (cache.has(candidate.key)) {
+          cache.delete(candidate.key);
+          cache.set(candidate.key, summary ?? null);
+        } else {
           summary = await candidate.reader.summarize(candidate.path);
           cache.set(candidate.key, summary);
           if (cache.size > maxCache)
@@ -241,7 +257,9 @@ export async function searchSessions(
         if (!(error instanceof SessionLoadError) && !filesystemError)
           throw error;
         console.warn(
-          `Skipping session file ${candidate.path}: ${error instanceof Error ? error.name : "Error"}`,
+          error instanceof SessionLoadError
+            ? `Skipping session file: ${error.message}`
+            : `Skipping session file ${candidate.path}: ${errorKind(error)}`,
         );
       }
     }

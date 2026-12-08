@@ -21,6 +21,7 @@ An evaluation framework library that provides a flexible way to run parallel eva
 - [Vercel AI SDK Integration](#-vercel-ai-sdk-integration)
 - [Configuration](#-configuration)
 - [Orq Platform Integration](#-orq-platform-integration)
+- [Trace Insights](#trace-insights)
 - [OpenTelemetry Tracing](#-opentelemetry-tracing)
 - [Pass/Fail Tracking](#-passfail-tracking)
 - [API Reference](#-api-reference)
@@ -592,6 +593,31 @@ const tagEvaluators = signalEvaluators("tags");
 Selected tags also compute their metric dependencies. Results retain evidence and preconditions; missing source coverage produces `noBasis`, and `values()` omits those results. Tag evaluators fail when a tag fires. Numeric metrics produce a verdict only when a threshold is supplied, with values at or below it passing. Unsupported evaluator outputs are inconclusive. Evaluators accept native format models, chat message lists and objects containing `messages`.
 
 `classifyToolRoles` and `classifyToolDoors` are separate, opt-in model calls. Role classification sends unknown tool names. Door classification sends each distinct scrubbed tool input and its description, preserving the first and last 2,000 characters of long inputs. An unresolved door stays unknown. Neither classifier executes the tools being classified.
+
+## Trace Insights
+
+`orq insights` summarizes a set of traces, clusters them by intent, failure and sentiment, and saves the run under `.evaluatorq/insights-runs` (or `$EVALUATORQ_DIR/insights-runs`). Choose the traces in one of four ways: `--query` with a question for the trace finder, `--from-finder` with a finder export, `--from-snapshot` with a local trace file, or `--sessions` for coding-agent sessions on this machine.
+
+```bash
+orq insights --query "conversations where the refund tool failed" --window-days 7
+orq insights --sessions --source claude-code --from 2026-12-01 --project-dir .
+orq agent-sessions --source codex --text "flaky test" --export sessions.json
+orq insights --from-snapshot sessions.json --json run.json
+```
+
+### What goes to which model
+
+Each trace's conversation goes to the summary model (the `smart` role, or `--summary-model`). The per-dimension text of each summary goes to the embedding model (the `embedding` role, or `--embedding-model`). Fixed labels and `--coding` questions go to the classifier (the `classifier` role, or `--classifier-model`), and a `--query` goes to the query compiler. Calls use the Orq router when `ORQ_API_KEY` is set and OpenAI when only `OPENAI_API_KEY` is.
+
+### Local sessions
+
+`--sessions` and `orq agent-sessions` read sessions from `claude-code`, `claude-desktop`, `codex` and `omp`. Subagent sessions are skipped. `orq agent-sessions` lists matching sessions, and `--export` writes a snapshot that `orq insights --from-snapshot` reads. Usage errors exit with code 2 and runtime failures with code 1.
+
+### Cache, files and runtime
+
+Summaries and embeddings are cached in `.evaluatorq/cache/insights.sqlite`, so a rerun on the same traces does not bill them again. `--no-cache` turns the cache off. The cache uses Bun's SQLite or `node:sqlite`, so Node needs version 22.13 or later. `--json` writes the full run, summaries included, readable only by you.
+
+Cluster maps use the optional `umap-js` package, which the CLI installs. Its coordinates differ from Python's `umap-learn` for the same run, so compare clusters across the two runtimes, not map positions.
 
 ## 🔍 OpenTelemetry Tracing
 
