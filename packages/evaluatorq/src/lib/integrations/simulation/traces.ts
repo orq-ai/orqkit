@@ -148,6 +148,8 @@ export interface TraceGenerationOptions {
   client?: OpenAI;
   apiKey?: string;
   config?: TraceAnalysisConfig | TraceAnalysisConfigInput;
+  /** Receives generation progress; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 interface TraceAnalysisContext {
@@ -379,6 +381,7 @@ export async function datapointsFromTraces(
     ? new FirstMessageGenerator({
         client: context.client,
         llmConfig: context.llmConfig,
+        log: options.log,
       })
     : null;
   const dropped: string[] = [];
@@ -575,6 +578,7 @@ export async function extendFromTraces(
     model: context.llmConfig.model,
     llmConfig: context.llmConfig,
     client: context.client,
+    log: options.log,
   });
   const datapoints = await generator.generateFromDescription({
     agentDescription:

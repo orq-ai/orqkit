@@ -3,7 +3,7 @@ import { z as z4 } from "zod/v4";
 
 import { duplicateJudgesMessage } from "../common/jury.js";
 import { clientRoutesThroughOrq } from "../common/llm-client.js";
-import { roleModel } from "../common/model-roles.js";
+import { roleModel, withoutDefaultWarning } from "../common/model-roles.js";
 import { RecommendationConfigBaseSchema } from "../common/recommendations.js";
 import {
   DEFAULT_TARGET_TIMEOUT_MS,
@@ -275,7 +275,7 @@ export class LLMConfig {
     };
   }
 }
-export const PIPELINE_CONFIG = new LLMConfig();
+export const PIPELINE_CONFIG = withoutDefaultWarning(() => new LLMConfig());
 export const RED_TEAM_TIE_OUTCOME = "fail-closed to VULNERABLE";
 export function evaluatorModelFor(
   model?: string | null,

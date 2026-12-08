@@ -20,14 +20,20 @@ import { parseJsonOrValue } from "../../common/messages.js";
 import { roleModel } from "../../common/model-roles.js";
 import { readManifest } from "../../common/run-manifest.js";
 import { OpenAIModelTarget } from "../../redteam/backends/openai.js";
-import { makeAgentBackend } from "../../redteam/backends/registry.js";
 import { parseTarget, TargetKind } from "../../redteam/contracts.js";
 import { VercelAISdkTarget } from "../ai-sdk/http-target.js";
-import { dashboardCommand, echoNext, type SimIO } from "./cli.js";
+import {
+  agentDescription,
+  dashboardCommand,
+  echoNext,
+  providerLabel,
+  type SimIO,
+} from "./cli.js";
 import { writeDatapoints } from "./cli-generate.js";
 import { DatapointSchema } from "./contract-schemas.js";
 import { extractSingleDatapoint } from "./datapoint-io.js";
 import { getEvaluator, SIMULATION_EVALUATORS } from "./evaluators/index.js";
+import { renderSimulationSummary } from "./reports/display.js";
 import { exportSimulationHtml } from "./reports/export-html.js";
 import { exportSimulationMarkdown } from "./reports/export-md.js";
 import {
@@ -108,8 +114,8 @@ const SHARED_FLAGS: readonly Flag[] = [
   flag("vercel_url", { path: null, replaces: ["target"] }),
   flag("openai_model", { path: null, replaces: ["target"] }),
   flag("memory_entity", { path: "memory_entity_id" }),
-  flag("report_path", { replaces: ["report"] }),
-  flag("name", { path: "run_name", replaces: ["evaluation_name"] }),
+  flag("report_path"),
+  flag("name", { path: "run_name" }),
   flag("max_turns"),
   flag("datapoint_parallelism", { replaces: ["parallelism"] }),
   flag("llm_parallelism"),
@@ -238,12 +244,6 @@ function envOf(io: SimRunIO): Record<string, string | undefined> {
   return io.env ?? process.env;
 }
 
-function providerLabel(env: Record<string, string | undefined>): string {
-  if (env.ORQ_API_KEY) return "Orq router";
-  if (env.OPENAI_API_KEY) return "OpenAI-compatible";
-  return "unresolved provider";
-}
-
 function simModel(cfg: SimCliConfig): string {
   if (cfg.llm_config?.fieldsSet.has("model")) return cfg.llm_config.model;
   return roleModel("fast", { task: "sim.user" });
@@ -360,27 +360,6 @@ export function resolveSimEvaluators(names: string[] | null): string[] | null {
   return [...names];
 }
 
-async function resolveAgentDescription(
-  description: string | null,
-  target: string | null,
-  io: SimRunIO,
-): Promise<string> {
-  if (description) return description;
-  const message =
-    "This command requires --agent-description unless --target is an agent target";
-  if (target === null) throw new Error(message);
-  const [kind, value] = parseTarget(target);
-  if (kind !== TargetKind.AGENT) throw new Error(message);
-  const fetched = io.resolveAgentDescription
-    ? await io.resolveAgentDescription(value)
-    : (await makeAgentBackend().resolveContext(value)).description;
-  if (!fetched)
-    throw new Error(
-      `Agent '${value}' has no description; pass --agent-description explicitly.`,
-    );
-  return fetched;
-}
-
 function dropNulls<T>(value: object): T {
   return Object.fromEntries(
     Object.entries(value).filter(([, item]) => item !== null),
@@ -404,6 +383,7 @@ function sharedParams(
     maxTargetRetries: cfg.max_target_retries,
     maxToolResultChars: cfg.max_tool_result_chars,
     onRun,
+    log: io.log,
   };
   if (cfg.run_name !== null) params.runName = cfg.run_name;
   if (cfg.max_turns !== null) params.maxTurns = cfg.max_turns;
@@ -498,6 +478,21 @@ async function finishRun(
   io: SimIO,
 ): Promise<void> {
   const out = args.json ? io.printError : io.print;
+  if (!args.quiet)
+    io.printError(
+      renderSimulationSummary(
+        run.results as never,
+        cfg.executive_summary
+          ? {
+              executiveSummary: run.executiveSummary,
+              experimentUrl: run.experimentUrl,
+            }
+          : {},
+      ),
+    );
+  // Print the result before writing files, so a failed write cannot lose a finished run's output.
+  if (args.json)
+    io.print(JSON.stringify(JSON.parse(run.toPythonJson()), null, 2));
   if (args.results_path) {
     exportResultsToJsonl(run.results as never, args.results_path);
     out(`Results written to ${args.results_path}`);
@@ -512,8 +507,6 @@ async function finishRun(
     await run.save(reportPath);
     echoSaved("Report", reportPath, io);
   }
-  if (args.json)
-    io.print(JSON.stringify(JSON.parse(run.toPythonJson()), null, 2));
   const runsDir = getSimulationRunsDir();
   if (cfg.save) {
     const manifest = run.runId ? await readManifest(runsDir, run.runId) : null;
@@ -564,7 +557,7 @@ async function execute<T extends SimCliConfig>(
   try {
     run = await body(cfg);
   } catch (error) {
-    if (error instanceof BadParameter || process.env.EQ_DEBUG) throw error;
+    if (error instanceof BadParameter || process.env.ORQ_DEBUG) throw error;
     const code = abortCode(error, io);
     if (code !== null) return code;
     io.printError(
@@ -643,7 +636,7 @@ export async function executeSimRun(
     args,
     io,
     async (cfg) => {
-      const agentDescription = await resolveAgentDescription(
+      const description = await agentDescription(
         cfg.agent_description,
         cfg.target,
         io,
@@ -669,7 +662,7 @@ export async function executeSimRun(
           args,
           io,
         ),
-        agentDescription,
+        agentDescription: description,
         numPersonas: cfg.num_personas,
         numScenarios: cfg.num_scenarios,
         ...(cfg.persona_seeds?.length

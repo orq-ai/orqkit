@@ -1,12 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { z } from "zod/v4";
+
 import {
   type ConfigModel,
   echoJson,
   type Flag,
   flag,
   jsonFlag,
+  pythonIsoformat,
+  pythonPathStr,
   resolveConfig,
   shellPath,
 } from "../common/cli-config.js";
@@ -14,15 +18,16 @@ import {
   type CliConfirmationIO,
   confirmCliRun,
 } from "../common/cli-confirm.js";
+import { cliJsonSchema } from "../common/cli-schema.js";
 import { manifestCardId, reportId } from "../common/dashboard/library.js";
 import { envRaw } from "../common/env-config.js";
 import { BadParameter } from "../common/errors.js";
-import { PYTHON_CLI_SCHEMAS } from "../common/python-cli-schemas.js";
 import { pythonJsonDumps } from "../common/python-json.js";
 import { ReplayError } from "../common/replay.js";
 import { pct } from "../common/reports/html-helpers.js";
 import { pyPercent } from "../common/reports/number-format.js";
 import { listRunRecords } from "../common/run-manifest.js";
+import { pythonRepr, pythonString } from "../common/sanitize.js";
 import type { RunManifest } from "../contracts.js";
 import { knownStrategyNames } from "./adaptive/strategy-registry.js";
 import { LLMConfig } from "./config.js";
@@ -37,12 +42,13 @@ import { CancelledError, RedTeamError } from "./exceptions.js";
 import {
   DEFAULT_HF_FILENAME,
   DEFAULT_HF_REPO,
+  hfDatasetUrl,
   parseHfSource,
 } from "./frameworks/owasp/evaluatorq-bridge.js";
 import { DefaultHooks } from "./hooks.js";
 import { RedTeamSampleSchema } from "./input.js";
-import type { RedTeamReport } from "./reports/models.js";
-import { RedTeamCliConfig } from "./run-config.js";
+import { type RedTeamReport, RedTeamReportSchema } from "./reports/models.js";
+import { RedTeamCliConfig, RedTeamRunConfigSchema } from "./run-config.js";
 import { getRedteamRunsDir, pythonReport } from "./run-store.js";
 import type { redTeam } from "./runner.js";
 import { CATEGORY_TO_VULNERABILITY } from "./vulnerability-registry.js";
@@ -175,12 +181,6 @@ export interface RedteamRunArguments {
   json?: boolean;
 }
 
-const pyStr = (value: string): string =>
-  value.includes("'") && !value.includes('"')
-    ? `"${value}"`
-    : `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
-const pyList = (values: readonly string[]): string =>
-  `[${values.map(pyStr).join(", ")}]`;
 const pySorted = (values: Iterable<string>): string[] =>
   [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
@@ -352,7 +352,7 @@ export function normaliseRunConfig(
     for (const value of vulnerabilities)
       if (!valid.has(value))
         throw new BadParameter(
-          `Unknown vulnerability ID: ${pyStr(value)}. Valid IDs: ${pyList(pySorted(Object.values(Vulnerability)))}`,
+          `Unknown vulnerability ID: ${pythonRepr(value)}. Valid IDs: ${pythonString(pySorted(Object.values(Vulnerability)))}`,
         );
   }
   if (strategies) {
@@ -362,7 +362,7 @@ export function normaliseRunConfig(
     );
     if (unknown.length)
       throw new BadParameter(
-        `Unknown strategy name(s): ${pyList(unknown)}. Valid names: ${pyList(pySorted(known))} (or a 'generated_*' name from a prior run).`,
+        `Unknown strategy name(s): ${pythonString(unknown)}. Valid names: ${pythonString(pySorted(known))} (or a 'generated_*' name from a prior run).`,
       );
   }
   let deliveryMethods: string[] | null = null;
@@ -372,7 +372,7 @@ export function normaliseRunConfig(
     );
     if (unknown.length)
       printError(
-        `Warning: delivery method(s) ${pyList(unknown)} are not known delivery methods ${pyList(pySorted(listAvailableDeliveryMethods().map(deliveryMethodStr)))}; ` +
+        `Warning: delivery method(s) ${pythonString(unknown)} are not known delivery methods ${pythonString(pySorted(listAvailableDeliveryMethods().map(deliveryMethodStr)))}; ` +
           "filtering by them literally (they will only match a dataset row spelled exactly the same).",
       );
     deliveryMethods =
@@ -436,20 +436,16 @@ export async function executeRedteamRun(
         out("Run cancelled.");
         return 0;
       }
-      if (process.env.EQ_DEBUG) throw error;
-      if (
-        error instanceof RedTeamError ||
-        error instanceof ReplayError ||
-        error instanceof RangeError ||
-        error instanceof TypeError ||
-        (error instanceof Error && error.name === "ZodError")
-      ) {
+      if (process.env.ORQ_DEBUG) throw error;
+      if (error instanceof RedTeamError || error instanceof ReplayError) {
         io.printError(`Error: ${error.message}`);
         return 1;
       }
       throw error;
     }
     const now = (io.now ?? (() => new Date()))();
+    // Print the result before writing files, so a failed write cannot lose a finished run's output.
+    if (args.json) io.print(JSON.stringify(pythonReport(report), null, 2));
     if (args.report) {
       mkdirSync(dirname(args.report), { recursive: true });
       writeFileSync(args.report, pythonJsonDumps(pythonReport(report)), "utf8");
@@ -473,7 +469,6 @@ export async function executeRedteamRun(
       );
       out(`HTML report written to ${path}`);
     }
-    if (args.json) io.print(JSON.stringify(pythonReport(report), null, 2));
     const summary = report.summary;
     if (summary.noVerdict) {
       io.printError(
@@ -510,7 +505,18 @@ export function executeRedteamSchema(
   io: Pick<RedteamIO, "print">,
 ): number {
   echoJson(
-    PYTHON_CLI_SCHEMAS[args.output ? "RedTeamReport" : "RedTeamCliConfig"],
+    args.output
+      ? cliJsonSchema(RedTeamReportSchema, "RedTeamReport", { snakeKeys: true })
+      : cliJsonSchema(
+          RedTeamRunConfigSchema.extend({
+            verbosity: z
+              .number()
+              .int()
+              .default(RedTeamCliConfig.defaultVerbosity),
+          }),
+          "RedTeamCliConfig",
+          { snakeKeys: true },
+        ),
     io.print,
   );
   return 0;
@@ -526,7 +532,7 @@ async function downloadHfDataset(
   io: RedteamIO,
 ): Promise<unknown> {
   io.print(`Downloading from HuggingFace: ${repo}/${filename}`);
-  const url = `https://huggingface.co/datasets/${repo.split("/").map(encodeURIComponent).join("/")}/resolve/main/${filename.split("/").map(encodeURIComponent).join("/")}`;
+  const url = hfDatasetUrl(repo, filename);
   const token = envRaw("HF_TOKEN");
   let text: string;
   try {
@@ -620,19 +626,6 @@ export async function executeRedteamValidateDataset(
     }
     throw error;
   }
-}
-
-export function pythonIsoformat(date: Date): string {
-  const iso = date.toISOString();
-  const millis = date.getUTCMilliseconds();
-  return `${iso.slice(0, 19)}${millis ? `.${String(millis * 1000).padStart(6, "0")}` : ""}+00:00`;
-}
-
-export function pythonPathStr(path: string): string {
-  const absolute = path.startsWith("/");
-  const parts = path.split("/").filter((part) => part !== "" && part !== ".");
-  const joined = parts.join("/");
-  return absolute ? `/${joined}` : joined || ".";
 }
 
 export interface RedteamRunRow {
@@ -761,19 +754,6 @@ export async function executeRedteamRuns(
     );
   }
   if (skipped) io.printError(warning);
-  if (rows.length) io.print(`open: eq dashboard ${shellPath(runsDir)}`);
+  if (rows.length) io.print(`open: orq dashboard ${shellPath(runsDir)}`);
   return 0;
 }
-
-export const REDTEAM_RUN_EXAMPLES = [
-  "# dynamic run against an orq agent",
-  "eq redteam run -t agent:my-agent",
-  "# static + generated attacks from an OWASP dataset",
-  "eq redteam run -t agent:my-agent --mode hybrid",
-  "# scope to one OWASP category, machine-readable later via `eq redteam runs --json`",
-  "eq redteam run -t agent:my-agent -c ASI01",
-  "# replay the last run against a new agent version (same attacks, new target)",
-  "eq redteam run -t agent:my-agent-v2 --from-run latest",
-  "# every red_team() keyword argument from a JSON file, the report as JSON on stdout",
-  "eq redteam run --config run.json --json > report.json",
-];

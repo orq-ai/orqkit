@@ -11,7 +11,6 @@ import {
   TARGET_HINT,
   TARGET_PLACEHOLDER,
 } from "./cli.js";
-import { toOrqDatasetRows } from "./cli-generate.js";
 import { loadDatapointRecords } from "./cli-run.js";
 import { DatapointSchema } from "./contract-schemas.js";
 import { toOpenResponses } from "./convert.js";
@@ -25,6 +24,7 @@ import {
   type StoredSimulationResult,
 } from "./run-store.js";
 import type { Datapoint, SimulationResult } from "./types.js";
+import { toOrqDatasetRows } from "./utils/dataset-export.js";
 
 export interface SimExportIO extends SimIO {
   generateRecommendations?: (
@@ -257,7 +257,7 @@ export async function executeSimUploadDataset(
     `Uploaded ${rows.length} datapoint(s) -> dataset ${datasetId} (${base})`,
   );
   echoNext(
-    `eq sim simulate --dataset-id ${datasetId} --target ${TARGET_PLACEHOLDER}`,
+    `orq sim simulate --dataset-id ${datasetId} --target ${TARGET_PLACEHOLDER}`,
     "run the simulation on the uploaded dataset",
     TARGET_HINT,
     io,

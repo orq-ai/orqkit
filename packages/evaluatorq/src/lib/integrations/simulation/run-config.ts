@@ -64,7 +64,6 @@ const positiveInt = z.number().int().min(1).nullable().default(null);
 
 const shared = {
   run_name: optionalString,
-  evaluation_name: z.string().default(""),
   target: optionalString,
   memory_entity_id: optionalString,
   max_turns: positiveInt,
@@ -119,14 +118,10 @@ const shared = {
   per_simulation_timeout_s: z.number().positive().nullable().default(null),
   upload_results: z.boolean().default(true),
   experiment_description: optionalString,
-  evaluation_description: optionalString,
   orq_folder_path: optionalString,
-  orq_results_path: optionalString,
   raise_on_execution_failure: z.boolean().nullable().default(null),
-  exit_on_failure: z.boolean().nullable().default(null),
   save: z.boolean().default(true),
   report_path: optionalString,
-  report: optionalString,
   executive_summary: z.boolean().default(true),
   recommendations: z
     .union([
@@ -173,59 +168,9 @@ export type GenerateAndSimulateCliConfig = z.infer<
 >;
 export type SimCliConfig = SimulateCliConfig | GenerateAndSimulateCliConfig;
 
-function alias<T>(
-  oldName: string,
-  oldValue: T | null,
-  newName: string,
-  newValue: T | null,
-): T | null {
-  if (oldValue !== null && newValue !== null && oldValue !== newValue)
-    throw new Error(
-      `${oldName} and ${newName} must match when both are supplied`,
-    );
-  return newValue ?? oldValue;
-}
-
 type SharedConfig = z.infer<z.ZodObject<typeof shared>>;
 
-function resolveAliases<T extends SharedConfig>(
-  config: T,
-  evaluationNameProvided: boolean,
-): T {
-  if (evaluationNameProvided) {
-    if (config.run_name === null) config.run_name = config.evaluation_name;
-    else if (
-      config.evaluation_name &&
-      config.evaluation_name !== config.run_name
-    )
-      throw new Error(
-        "run_name and evaluation_name must match when both are supplied",
-      );
-  }
-  config.experiment_description = alias(
-    "evaluation_description",
-    config.evaluation_description,
-    "experiment_description",
-    config.experiment_description,
-  );
-  config.orq_folder_path = alias(
-    "orq_results_path",
-    config.orq_results_path,
-    "orq_folder_path",
-    config.orq_folder_path,
-  );
-  config.raise_on_execution_failure = alias(
-    "exit_on_failure",
-    config.exit_on_failure,
-    "raise_on_execution_failure",
-    config.raise_on_execution_failure,
-  );
-  config.report_path = alias(
-    "report",
-    config.report,
-    "report_path",
-    config.report_path,
-  );
+function resolveAliases<T extends SharedConfig>(config: T): T {
   if (config.parallelism !== null && config.datapoint_parallelism === null)
     config.datapoint_parallelism = config.parallelism;
   return config;
@@ -233,21 +178,14 @@ function resolveAliases<T extends SharedConfig>(
 
 export const SIMULATE_CONFIG_MODEL: ConfigModel<SimulateCliConfig> = {
   name: "SimulateCliConfig",
-  build: (data) =>
-    resolveAliases(
-      SimulateCliConfigSchema.parse(data),
-      Object.hasOwn(data, "evaluation_name"),
-    ),
+  build: (data) => resolveAliases(SimulateCliConfigSchema.parse(data)),
 };
 
 export const GENERATE_AND_SIMULATE_CONFIG_MODEL: ConfigModel<GenerateAndSimulateCliConfig> =
   {
     name: "GenerateAndSimulateCliConfig",
     build: (data) =>
-      resolveAliases(
-        GenerateAndSimulateCliConfigSchema.parse(data),
-        Object.hasOwn(data, "evaluation_name"),
-      ),
+      resolveAliases(GenerateAndSimulateCliConfigSchema.parse(data)),
   };
 
 export const LLM_CALL_CONFIG_MODEL: ConfigModel<Record<string, unknown>> = {

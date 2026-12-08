@@ -79,3 +79,25 @@ test("dashboard usage errors exit 2 while other commands keep Commander's 1", ()
   expect(orq("dashboard", "--port", "x").status).toBe(2);
   expect(orq("find", "--no-such-flag", "q").status).toBe(1);
 });
+
+test.each([[["redteam", "run"]], [["sim", "simulate"]], [["sim", "run"]]])(
+  "bare %p prints its help and exits 2",
+  (args) => {
+    const run = orq(...args);
+    expect(run.status).toBe(2);
+    expect(run.stdout).toContain(`Usage: orq ${args.join(" ")}`);
+  },
+);
+
+test("coding-agent build-image reports a missing container CLI as a usage error", () => {
+  const run = orq(
+    "coding-agent",
+    "build-image",
+    "--binary",
+    "no-such-container-cli",
+  );
+  expect(run.status).toBe(2);
+  expect(run.stderr).toContain(
+    "Error: Invalid value for '--binary': 'no-such-container-cli' not found on PATH",
+  );
+});

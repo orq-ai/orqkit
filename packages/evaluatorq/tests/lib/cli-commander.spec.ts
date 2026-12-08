@@ -9,7 +9,7 @@ function redteamArguments(flags: string[]): Record<string, unknown> {
   const directory = mkdtempSync(join(tmpdir(), "eq-commander-"));
   const harness = join(directory, "parse.ts");
   const cli = resolve(import.meta.dir, "../../../cli/src/bin/cli.ts");
-  const redteam = resolve(import.meta.dir, "../../src/lib/redteam/index.ts");
+  const redteam = resolve(import.meta.dir, "../../src/lib/cli/index.ts");
   const commander = fileURLToPath(import.meta.resolve("commander"));
   try {
     writeFileSync(
@@ -42,7 +42,7 @@ process.stdout.write(JSON.stringify(captured));
         encoding: "utf8",
         timeout: 15000,
         maxBuffer: 1024 * 1024,
-        env: { ...process.env, EQ_DEBUG: "1" },
+        env: { ...process.env, ORQ_DEBUG: "1" },
       }),
     );
   } finally {

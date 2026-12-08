@@ -9,11 +9,14 @@ import {
   executeSimUploadDataset,
   type SimDatasetsApi,
 } from "../../src/lib/integrations/simulation/cli-export.js";
+import { orqCommands } from "./python-interop.js";
 
 const golden = JSON.parse(
-  await readFile(
-    join(import.meta.dir, "fixtures", "sim-cli-export-python-goldens.json"),
-    "utf8",
+  orqCommands(
+    await readFile(
+      join(import.meta.dir, "fixtures", "sim-cli-export-python-goldens.json"),
+      "utf8",
+    ),
   ),
 );
 type Case = { exit_code: number; stdout: string; stderr: string };

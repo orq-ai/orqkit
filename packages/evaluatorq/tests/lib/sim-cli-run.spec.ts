@@ -217,17 +217,15 @@ describe("eq sim simulate errors match Python", () => {
     });
   }
 
-  test("alias_conflict carries the alias message", async () => {
+  test("Python's deprecated config aliases are refused", async () => {
     const r = await invoke("simulate", (d) => ({
       config: '{"run_name": "a", "evaluation_name": "b"}',
       datapoints: join(d, "good.jsonl"),
       ...T,
       ...Q,
     }));
-    expect(r.code).toBe(cases.alias_conflict?.exit_code as number);
-    expect(r.bad?.message).toContain(
-      "run_name and evaluation_name must match when both are supplied",
-    );
+    expect(r.code).toBe(2);
+    expect(r.bad?.message).toContain("evaluation_name");
   });
 
   for (const name of [
@@ -282,6 +280,42 @@ describe("eq sim simulate and run outputs match Python", () => {
     expect(r.calls[0]).toContain("datapoints");
     expect(r.calls[0]).toContain("onRun");
     expect(r.calls[0]).not.toContain("reportPath");
+  });
+
+  test("prints the run summary unless quiet, with the executive summary when asked", async () => {
+    const loud = await invoke("simulate", (d) => ({
+      datapoints: join(d, "envelope.jsonl"),
+      ...V,
+      save: false,
+      executive_summary: true,
+    }));
+    expect(loud.code).toBe(0);
+    expect(loud.err()).toContain("SIMULATION SUMMARY (");
+    const quiet = await invoke("simulate", (d) => ({
+      datapoints: join(d, "envelope.jsonl"),
+      ...V,
+      save: false,
+      ...Q,
+    }));
+    expect(quiet.err()).not.toContain("SIMULATION SUMMARY");
+  });
+
+  test("--json prints the run before a failed report write", async () => {
+    const s = await setup();
+    await expect(
+      executeSimSimulate(
+        {
+          datapoints: join(s.dir, "envelope.jsonl"),
+          ...V,
+          save: false,
+          json: true,
+          report_md: join(s.dir, "envelope.jsonl", "nested", "report.md"),
+          ...Q,
+        },
+        s.io,
+      ),
+    ).rejects.toThrow("ENOTDIR");
+    expect(JSON.parse(s.out()).run_name).toBeDefined();
   });
 
   test("envelope input with --json prints the run", async () => {

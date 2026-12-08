@@ -1,4 +1,3 @@
-import { BadParameter } from "@orq-ai/evaluatorq/redteam";
 import {
   executeSimExport,
   executeSimFromTraces,
@@ -9,34 +8,20 @@ import {
   executeSimSimulate,
   executeSimUploadDataset,
   executeSimValidate,
-  executeSimValidateDataset,
   type SimIO,
-} from "@orq-ai/evaluatorq/simulation";
+} from "@orq-ai/evaluatorq/cli";
+
+import { guarded } from "./failure.js";
 
 const io: SimIO = {
   print: (line) => process.stdout.write(`${line}\n`),
   printError: (line) => process.stderr.write(`${line}\n`),
 };
 
-async function guarded(body: () => Promise<number> | number): Promise<void> {
-  try {
-    const code = await body();
-    if (code) process.exitCode = code;
-  } catch (error) {
-    if (error instanceof BadParameter) {
-      console.error(error.render());
-      process.exitCode = 2;
-      return;
-    }
-    if (process.env.EQ_DEBUG) throw error;
-    console.error(
-      `Error: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    console.error(
-      "Set EQ_DEBUG=1 to see the full traceback; report at https://github.com/orq-ai/orqkit/issues",
-    );
-    process.exitCode = 1;
-  }
+/** Progress messages go to stderr with -v or ORQ_DEBUG, and never with -q. */
+function progressIO(options: { quiet?: boolean; verbose?: number }): SimIO {
+  if (options.quiet || !(options.verbose || process.env.ORQ_DEBUG)) return io;
+  return { ...io, log: io.printError };
 }
 
 export function runSimSchema(options: {
@@ -51,10 +36,6 @@ export function runSimValidate(
   options: { input?: string },
 ): Promise<void> {
   return guarded(() => executeSimValidate({ input: options.input, path }, io));
-}
-
-export function runSimValidateDataset(path: string): Promise<void> {
-  return guarded(() => executeSimValidateDataset({ path }, io));
 }
 
 export function runSimRuns(
@@ -144,7 +125,7 @@ export function runSimSimulate(options: SimCommandOptions): Promise<void> {
         experiment_run_id: options.experimentRunId,
         from_run: options.fromRun,
       },
-      io,
+      progressIO(options),
     ),
   );
 }
@@ -162,7 +143,7 @@ export function runSimRun(options: SimCommandOptions): Promise<void> {
         generation_instructions: options.generationInstructions,
         datapoints_path: options.datapoints,
       },
-      io,
+      progressIO(options),
     ),
   );
 }
@@ -179,6 +160,7 @@ export function runSimGenerate(options: {
   generationInstructions?: string;
   datasetFormat?: boolean;
   quiet?: boolean;
+  verbose?: number;
 }): Promise<void> {
   return guarded(() =>
     executeSimGenerate(
@@ -195,7 +177,7 @@ export function runSimGenerate(options: {
         dataset_format: options.datasetFormat,
         quiet: options.quiet,
       },
-      io,
+      progressIO(options),
     ),
   );
 }
@@ -213,6 +195,7 @@ export function runSimFromTraces(options: {
   maxSummaries?: number;
   llmParallelism?: number;
   quiet?: boolean;
+  verbose?: number;
 }): Promise<void> {
   return guarded(() =>
     executeSimFromTraces(
@@ -230,7 +213,7 @@ export function runSimFromTraces(options: {
         llm_parallelism: options.llmParallelism,
         quiet: options.quiet,
       },
-      io,
+      progressIO(options),
     ),
   );
 }

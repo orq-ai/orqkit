@@ -10,20 +10,17 @@ for (const quiet of [false, true])
   test(`ORQ_DEBUG keeps JSON stdout valid with quiet=${quiet}`, () => {
     const directory = mkdtempSync(join(tmpdir(), "eq-cli-debug-json-"));
     const harness = join(directory, "debug.ts");
-    const simulation = resolve(
-      import.meta.dir,
-      "../../src/lib/integrations/simulation/index.ts",
-    );
+    const cliEntry = resolve(import.meta.dir, "../../src/lib/cli/index.ts");
     try {
       writeFileSync(
         harness,
         `
 import { mock } from "bun:test";
-const simulation = await import(${JSON.stringify(simulation)});
-mock.module(${JSON.stringify(simulation)}, () => ({
-  ...simulation,
+const entry = await import(${JSON.stringify(cliEntry)});
+mock.module(${JSON.stringify(cliEntry)}, () => ({
+  ...entry,
   executeSimSimulate: async (_args, io) => {
-    console.debug("fixture generation debug");
+    io.log?.("fixture generation debug");
     io.print(JSON.stringify({ ok: true }));
     return 0;
   },
@@ -67,7 +64,7 @@ for (const flags of [
         encoding: "utf8",
         timeout: 15000,
         maxBuffer: 1024 * 1024,
-        env: { ...process.env, EQ_DEBUG: "1" },
+        env: { ...process.env, ORQ_DEBUG: "1" },
       },
     );
     expect(result.error).toBeUndefined();
@@ -131,13 +128,14 @@ for (const [flags, progress] of [
         harness,
         `
 import { DatapointGenerator } from ${JSON.stringify(resolve(import.meta.dir, "../../src/lib/integrations/simulation/generators/datapoint-generator.ts"))};
-import { FirstMessageGenerator } from ${JSON.stringify(resolve(import.meta.dir, "../../src/lib/integrations/simulation/generators/first-message-generator.ts"))};
 import { makeFakeClient } from ${JSON.stringify(join(import.meta.dir, "integrations/simulation/fake-client.ts"))};
 const persona = { name: "Fixture", patience: 0.5, assertiveness: 0.5, politeness: 0.5, technical_level: 0.5, communication_style: "casual", background: "fixture" };
 const scenario = { name: "Fixture", goal: "Say hello", criteria: [] };
-DatapointGenerator.prototype.generateFromDescription = async () => {
+DatapointGenerator.prototype.generateFromDescription = async function () {
   const { client } = makeFakeClient({ firstMessage: () => "Hello" });
-  const message = await new FirstMessageGenerator({ client }).generate(persona, scenario);
+  const generator = this.firstMessageGenerator;
+  generator.client = client;
+  const message = await generator.generate(persona, scenario);
   return [{ id: "fixture", persona, scenario, user_system_prompt: "fixture", first_message: message }];
 };
 process.argv = [process.execPath, ${JSON.stringify(cli)}, "sim", "generate", "--agent-description", "fixture", "-d", ${JSON.stringify(output)}, ...${JSON.stringify(flags)}];

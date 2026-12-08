@@ -1,21 +1,60 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-import { echoJson, shellPath } from "../../common/cli-config.js";
+import {
+  echoJson,
+  pythonIsoformat,
+  pythonPathStr,
+  shellPath,
+} from "../../common/cli-config.js";
 import type { CliConfirmationIO } from "../../common/cli-confirm.js";
+import { cliJsonSchema } from "../../common/cli-schema.js";
 import { manifestCardId, reportId } from "../../common/dashboard/library.js";
 import { BadParameter } from "../../common/errors.js";
-import { PYTHON_CLI_SCHEMAS } from "../../common/python-cli-schemas.js";
 import { pyFixed } from "../../common/reports/number-format.js";
 import { listRunRecords } from "../../common/run-manifest.js";
 import type { RunManifest } from "../../contracts.js";
-import { pythonIsoformat, pythonPathStr } from "../../redteam/cli.js";
+import { makeAgentBackend } from "../../redteam/backends/registry.js";
+import { parseTarget, TargetKind } from "../../redteam/contracts.js";
 import { DatapointSchema } from "./contract-schemas.js";
-import { getSimulationRunsDir } from "./run-store.js";
+import {
+  GenerateAndSimulateCliConfigSchema,
+  SimulateCliConfigSchema,
+} from "./run-config.js";
+import { getSimulationRunsDir, SimulationRunSchema } from "./run-store.js";
 
 export interface SimIO extends CliConfirmationIO {
   print: (line: string) => void;
   printError: (line: string) => void;
+  /** Progress from generation and saving; the CLI sets it for -v. */
+  log?: (message: string) => void;
+}
+
+export function providerLabel(env: Record<string, string | undefined>): string {
+  if (env.ORQ_API_KEY) return "Orq router";
+  if (env.OPENAI_API_KEY) return "OpenAI-compatible";
+  return "unresolved provider";
+}
+
+export async function agentDescription(
+  description: string | null | undefined,
+  target: string | null | undefined,
+  io: { resolveAgentDescription?: (key: string) => Promise<string | null> },
+): Promise<string> {
+  if (description) return description;
+  const message =
+    "This command requires --agent-description unless --target is an agent target";
+  if (target == null) throw new Error(message);
+  const [kind, value] = parseTarget(target);
+  if (kind !== TargetKind.AGENT) throw new Error(message);
+  const fetched = io.resolveAgentDescription
+    ? await io.resolveAgentDescription(value)
+    : (await makeAgentBackend().resolveContext(value)).description;
+  if (!fetched)
+    throw new Error(
+      `Agent '${value}' has no description; pass --agent-description explicitly.`,
+    );
+  return fetched;
 }
 
 const DASH = "\u2014";
@@ -23,14 +62,14 @@ export const TARGET_PLACEHOLDER = "agent:<your-agent-key>";
 export const TARGET_HINT = `Replace ${TARGET_PLACEHOLDER} with your agent key, e.g. agent:support-bot.`;
 
 export function dashboardCommand(directory: string): string {
-  return `eq dashboard ${shellPath(directory)}`;
+  return `orq dashboard ${shellPath(directory)}`;
 }
 
 export function simulateCommand(
   datapointsPath: string,
   target: string | null,
 ): string {
-  return `eq sim simulate -i ${shellPath(datapointsPath)} --target ${target || TARGET_PLACEHOLDER}`;
+  return `orq sim simulate -i ${shellPath(datapointsPath)} --target ${target || TARGET_PLACEHOLDER}`;
 }
 
 export function echoNext(
@@ -56,12 +95,17 @@ export function executeSimSchema(
       `'${command}' is not one of 'simulate', 'run'.`,
       "'--command'",
     );
-  const name = args.output
-    ? "SimulationRun"
-    : command === "simulate"
-      ? "SimulateCliConfig"
-      : "GenerateAndSimulateCliConfig";
-  echoJson(PYTHON_CLI_SCHEMAS[name], io.print);
+  echoJson(
+    args.output
+      ? cliJsonSchema(SimulationRunSchema, "SimulationRun", { snakeKeys: true })
+      : command === "simulate"
+        ? cliJsonSchema(SimulateCliConfigSchema, "SimulateCliConfig")
+        : cliJsonSchema(
+            GenerateAndSimulateCliConfigSchema,
+            "GenerateAndSimulateCliConfig",
+          ),
+    io.print,
+  );
   return 0;
 }
 
@@ -121,13 +165,6 @@ export function executeSimValidate(
   if (selected === undefined)
     throw new BadParameter("Provide a datapoints file with --input PATH.");
   return validateDatapoints(selected, io);
-}
-
-export function executeSimValidateDataset(
-  args: { path: string },
-  io: SimIO,
-): number {
-  return validateDatapoints(args.path, io);
 }
 
 export interface SimRunRow {

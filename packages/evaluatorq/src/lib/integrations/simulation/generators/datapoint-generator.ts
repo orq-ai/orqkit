@@ -70,6 +70,8 @@ export interface DatapointGeneratorConfig {
   rateLimitDelay?: number;
   maxConcurrentCalls?: number;
   client?: OpenAI;
+  /** Receives progress messages; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 /**
@@ -93,7 +95,10 @@ export class DatapointGenerator {
     ]);
   }
 
+  private readonly log: (message: string) => void;
+
   constructor(config?: DatapointGeneratorConfig) {
+    this.log = config?.log ?? (() => {});
     this.rateLimitDelay = config?.rateLimitDelay ?? DEFAULT_RATE_LIMIT_DELAY;
     this.semaphore = new Semaphore(
       config?.maxConcurrentCalls ?? DEFAULT_MAX_CONCURRENT_CALLS,
@@ -102,6 +107,7 @@ export class DatapointGenerator {
       model: config?.model,
       client: config?.client,
       llmConfig: config?.llmConfig,
+      log: config?.log,
     };
     this.personaGenerator = new PersonaGenerator(shared);
     this.scenarioGenerator = new ScenarioGenerator(shared);
@@ -136,7 +142,7 @@ export class DatapointGenerator {
       context = "",
       numPersonas = 3,
       numScenarios = 5,
-      edgeCasePercentage,
+      edgeCasePercentage = 0.2,
       personaSeeds,
       scenarioSeeds,
       generationInstructions,
@@ -149,7 +155,7 @@ export class DatapointGenerator {
       securityCategories,
     } = params;
 
-    console.debug(
+    this.log(
       `Generating ${numPersonas} personas and ${numScenarios} scenarios...`,
     );
 
@@ -174,7 +180,7 @@ export class DatapointGenerator {
     };
 
     if (includeBoundary) {
-      console.debug(`Including ${numBoundary} boundary scenarios`);
+      this.log(`Including ${numBoundary} boundary scenarios`);
       namedTasks.boundary = this.scenarioGenerator.generateBoundaryScenarios({
         agentDescription,
         numScenarios: numBoundary,
@@ -182,7 +188,7 @@ export class DatapointGenerator {
     }
 
     if (includeSecurity) {
-      console.debug(`Including ${numSecurity} security scenarios`);
+      this.log(`Including ${numSecurity} security scenarios`);
       namedTasks.security = this.scenarioGenerator.generateSecurityScenarios({
         agentDescription,
         seedExamples: securitySeedExamples,
@@ -207,12 +213,12 @@ export class DatapointGenerator {
     // Merge additional scenario types
     if (results.boundary) {
       const boundary = results.boundary as Scenario[];
-      console.debug(`Generated ${boundary.length} boundary scenarios`);
+      this.log(`Generated ${boundary.length} boundary scenarios`);
       scenarios = [...scenarios, ...boundary];
     }
     if (results.security) {
       const security = results.security as Scenario[];
-      console.debug(`Generated ${security.length} security scenarios`);
+      this.log(`Generated ${security.length} security scenarios`);
       scenarios = [...scenarios, ...security];
     }
 
@@ -221,10 +227,7 @@ export class DatapointGenerator {
 
     // Apply message perturbations for robustness testing
     if (perturbationRate > 0.0) {
-      datapoints = DatapointGenerator.applyPerturbations(
-        datapoints,
-        perturbationRate,
-      );
+      datapoints = this.applyPerturbations(datapoints, perturbationRate);
     }
 
     return datapoints;
@@ -245,7 +248,7 @@ export class DatapointGenerator {
       }
     }
 
-    console.debug(
+    this.log(
       `Generating ${combinations.length} datapoints from ${personas.length} personas x ${scenarios.length} scenarios`,
     );
 
@@ -296,7 +299,7 @@ export class DatapointGenerator {
       );
     }
 
-    console.debug(`Generated ${datapoints.length} datapoints`);
+    this.log(`Generated ${datapoints.length} datapoints`);
     return datapoints;
   }
 
@@ -305,7 +308,7 @@ export class DatapointGenerator {
    *
    * Uses the shared message-perturbation module.
    */
-  private static applyPerturbations(
+  private applyPerturbations(
     datapoints: Datapoint[],
     perturbationRate: number,
   ): Datapoint[] {
@@ -314,7 +317,7 @@ export class DatapointGenerator {
       if (dp.first_message && Math.random() < perturbationRate) {
         const [perturbedMsg, pType] = applyRandomPerturbation(dp.first_message);
         perturbedCount++;
-        console.debug(`Applied ${pType} perturbation to: ${dp.scenario.name}`);
+        this.log(`Applied ${pType} perturbation to: ${dp.scenario.name}`);
         // Create a new datapoint with the perturbed message (immutable update)
         return {
           ...dp,
@@ -325,7 +328,7 @@ export class DatapointGenerator {
     });
 
     if (perturbedCount > 0) {
-      console.debug(
+      this.log(
         `Applied perturbations to ${perturbedCount}/${datapoints.length} first messages`,
       );
     }

@@ -94,6 +94,8 @@ export interface PersonaGeneratorConfig {
   model?: string;
   client?: OpenAI;
   apiKey?: string;
+  /** Receives progress messages; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 /**
@@ -118,7 +120,10 @@ export class PersonaGenerator {
   }
   private client: OpenAI;
 
+  private readonly log: (message: string) => void;
+
   constructor(config?: PersonaGeneratorConfig) {
+    this.log = config?.log ?? (() => {});
     this.llmConfig = simRoleConfig(
       resolveSimLlmConfig(config ?? {}, "PersonaGenerator"),
       "sim.generator",
@@ -431,7 +436,7 @@ Return ONLY a JSON array, no other text.`;
             ...p,
             communication_style: style,
           };
-          console.debug(
+          this.log(
             `Adjusted persona '${p.name}' to style '${style}' for coverage`,
           );
         }
@@ -466,7 +471,7 @@ Return ONLY a JSON array, no other text.`;
     if (!hasHigh(techVals)) gaps.push("high technical_level (>0.8)");
 
     if (gaps.length > 0) {
-      console.debug(`Trait coverage gaps: ${gaps.join(", ")}`);
+      this.log(`Trait coverage gaps: ${gaps.join(", ")}`);
     }
   }
 }

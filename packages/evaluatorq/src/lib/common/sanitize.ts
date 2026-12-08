@@ -540,7 +540,7 @@ export function pythonString(value: unknown): string {
       .join(", ")}}`;
   return String(value);
 }
-function pythonRepr(value: unknown): string {
+export function pythonRepr(value: unknown): string {
   if (typeof value !== "string") return pythonString(value);
   const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
   return (

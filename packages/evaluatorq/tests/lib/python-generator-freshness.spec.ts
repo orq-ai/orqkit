@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-import { PYTHON_CLI_SCHEMAS } from "../../src/lib/common/python-cli-schemas.js";
 import { PYTHON_CONFIG_KEYS } from "../../src/lib/common/python-config-keys.js";
 import { PYTHON_SHAPES } from "../../src/lib/common/python-shapes.js";
+import schemaFields from "./fixtures/python-cli-schema-fields.json" with {
+  type: "json",
+};
 
 const python = process.env.EVALUATORQ_PYTHON;
 
@@ -33,8 +35,8 @@ describe.skipIf(!python)(
       );
     }, 30_000);
 
-    test("CLI schemas are current", () => {
-      expect(generated("python_cli_schemas.py")).toEqual(PYTHON_CLI_SCHEMAS);
+    test("CLI schema fields are current", () => {
+      expect(generated("python_cli_schemas.py")).toEqual(schemaFields);
     }, 30_000);
   },
 );

@@ -10,11 +10,14 @@ import {
   type SimTracesApi,
 } from "../../src/lib/integrations/simulation/cli-generate.js";
 import type { Datapoint } from "../../src/lib/integrations/simulation/types.js";
+import { orqCommands } from "./python-interop.js";
 
 const golden = JSON.parse(
-  await readFile(
-    join(import.meta.dir, "fixtures", "sim-cli-generate-python-goldens.json"),
-    "utf8",
+  orqCommands(
+    await readFile(
+      join(import.meta.dir, "fixtures", "sim-cli-generate-python-goldens.json"),
+      "utf8",
+    ),
   ),
 );
 type Case = { exit_code: number; stdout: string; stderr: string };

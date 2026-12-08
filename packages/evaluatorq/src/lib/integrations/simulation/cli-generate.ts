@@ -8,30 +8,20 @@ import {
 } from "../../common/llm-limit.js";
 import { roleModel } from "../../common/model-roles.js";
 import { LLMCallConfig } from "../../contracts.js";
-import { makeAgentBackend } from "../../redteam/backends/registry.js";
-import { parseTarget, TargetKind } from "../../redteam/contracts.js";
-import { echoNext, type SimIO, simulateCommand, TARGET_HINT } from "./cli.js";
+import { pythonJson } from "../../formats/json.js";
+import {
+  agentDescription,
+  echoNext,
+  providerLabel,
+  type SimIO,
+  simulateCommand,
+  TARGET_HINT,
+} from "./cli.js";
 import type { TraceAnalysisConfig, TraceConversation } from "./traces.js";
 import type { Datapoint } from "./types.js";
 import { toOrqDatasetRows } from "./utils/dataset-export.js";
 
 const DASH = "\u2014";
-
-export function pythonDumps(value: unknown): string {
-  if (value === null || value === undefined) return "null";
-  if (Array.isArray(value)) return `[${value.map(pythonDumps).join(", ")}]`;
-  if (typeof value === "object")
-    return `{${Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .map(([key, item]) => `${pythonDumps(key)}: ${pythonDumps(item)}`)
-      .join(", ")}}`;
-  return JSON.stringify(value).replace(
-    /[\u0080-￿]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-}
-
-export { toOrqDatasetRows };
 
 export function writeDatapoints(
   datapoints: readonly Datapoint[],
@@ -40,15 +30,9 @@ export function writeDatapoints(
 ): void {
   mkdirSync(dirname(output), { recursive: true });
   const lines = datasetFormat
-    ? toOrqDatasetRows(datapoints).map(pythonDumps)
+    ? toOrqDatasetRows(datapoints).map((row) => pythonJson(row))
     : datapoints.map((dp) => JSON.stringify(dp));
   writeFileSync(output, `${lines.join("\n")}\n`, "utf8");
-}
-
-function providerLabel(env: Record<string, string | undefined>): string {
-  if (env.ORQ_API_KEY) return "Orq router";
-  if (env.OPENAI_API_KEY) return "OpenAI-compatible";
-  return "unresolved provider";
 }
 
 function errorText(error: unknown): string {
@@ -81,27 +65,6 @@ export interface SimGenerateArgs {
   generation_instructions?: string;
   dataset_format?: boolean;
   quiet?: boolean;
-}
-
-async function agentDescription(
-  description: string | undefined,
-  target: string | undefined,
-  io: SimGenerateIO,
-): Promise<string> {
-  if (description) return description;
-  const message =
-    "This command requires --agent-description unless --target is an agent target";
-  if (target === undefined) throw new Error(message);
-  const [kind, value] = parseTarget(target);
-  if (kind !== TargetKind.AGENT) throw new Error(message);
-  const fetched = io.resolveAgentDescription
-    ? await io.resolveAgentDescription(value)
-    : (await makeAgentBackend().resolveContext(value)).description;
-  if (!fetched)
-    throw new Error(
-      `Agent '${value}' has no description; pass --agent-description explicitly.`,
-    );
-  return fetched;
 }
 
 function preview(datapoints: readonly Datapoint[], io: SimIO): void {
@@ -177,6 +140,7 @@ export async function executeSimGenerate(
         );
         return new DatapointGenerator({
           llmConfig: params.llmConfig,
+          log: io.log,
         }).generateFromDescription(params);
       });
     datapoints = await generate({
@@ -224,6 +188,7 @@ export interface SimTracesApi {
       model?: string;
       config: TraceAnalysisConfig;
       summaries: Record<string, string>;
+      log?: (message: string) => void;
     },
   ) => Promise<Datapoint[]>;
   extendFromTraces: (
@@ -234,6 +199,7 @@ export interface SimTracesApi {
       model?: string;
       config: TraceAnalysisConfig;
       summaries: Record<string, string>;
+      log?: (message: string) => void;
     },
   ) => Promise<Datapoint[]>;
 }
@@ -341,6 +307,7 @@ export async function executeSimFromTraces(
         model,
         config,
         summaries,
+        log: io.log,
       });
       numDirect = built.length;
       if (extend > 0)
@@ -353,6 +320,7 @@ export async function executeSimFromTraces(
             model,
             config,
             summaries,
+            log: io.log,
           })),
         );
       return built;

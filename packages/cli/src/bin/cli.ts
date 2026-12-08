@@ -2,6 +2,7 @@
 
 import { Command, InvalidArgumentError } from "commander";
 
+import { runCodingAgentBuildImage } from "../commands/coding-agent.js";
 import { runDashboard } from "../commands/dashboard.js";
 import { evaluate } from "../commands/evaluate.js";
 import { find } from "../commands/find.js";
@@ -24,7 +25,6 @@ import {
   runSimSimulate,
   runSimUploadDataset,
   runSimValidate,
-  runSimValidateDataset,
 } from "../commands/sim.js";
 
 const program = new Command();
@@ -43,12 +43,8 @@ program
     "Pin one task to a model; repeatable",
     (value: string, previous: string[] = []) => [...previous, value],
   )
-  .hook("preAction", (command, action) => {
+  .hook("preAction", (command) => {
     applyRootModelFlags(command.opts());
-    const options = action.opts();
-    if (options.quiet) console.debug = () => {};
-    else if (options.verbose)
-      console.debug = (...args) => console.error(...args);
   });
 
 program
@@ -71,6 +67,20 @@ const positiveInteger = (value: string): number => {
 // Click exits 2 on usage errors; Commander's default is 1. Subcommands inherit this.
 const clickUsageExit = (err: { exitCode: number }): never =>
   process.exit(err.exitCode === 1 ? 2 : err.exitCode);
+// Click's no_args_is_help: a bare run command prints its help and exits 2 instead of failing on config.
+const helpWhenBare =
+  <T>(run: (options: T) => Promise<void>) =>
+  async (options: T, command: Command): Promise<void> => {
+    if (
+      command.options.some(
+        (option) =>
+          command.getOptionValueSource(option.attributeName()) === "cli",
+      )
+    )
+      return run(options);
+    command.outputHelp();
+    process.exitCode = 2;
+  };
 const collect = (value: string, previous: string[] = []): string[] => [
   ...previous,
   value,
@@ -324,7 +334,7 @@ redteam
   .option("--config <source>", "Inline JSON, a JSON file path, or - for stdin")
   .option("--llm-config <json>", "LLMConfig as a JSON object")
   .option("--json", "Print the report as JSON on stdout")
-  .action(runRedteam);
+  .action(helpWhenBare(runRedteam));
 
 redteam
   .command("schema")
@@ -367,11 +377,6 @@ sim
   .description("Validate a simulation datapoints JSONL file before running it.")
   .option("-i, --input <path>", "Path to datapoints JSONL file to validate")
   .action(runSimValidate);
-
-sim
-  .command("validate-dataset <path>")
-  .description("Deprecated alias for `validate`.")
-  .action(runSimValidateDataset);
 
 sim
   .command("runs [directory]")
@@ -451,7 +456,7 @@ simSharedOptions(
     .option("--experiment-id <id>", "Orq experiment id")
     .option("--experiment-run-id <id>", "Run of --experiment-id")
     .option("--from-run <ref>", "Replay a saved run"),
-).action(runSimSimulate);
+).action(helpWhenBare(runSimSimulate));
 
 simSharedOptions(
   sim
@@ -464,7 +469,7 @@ simSharedOptions(
     .option("--scenario-seed <seed>", "Scenario seed; repeatable", collect)
     .option("--generation-instructions <text>", "Extra generation instructions")
     .option("-d, --datapoints <path>", "Save the generated datapoints"),
-).action(runSimRun);
+).action(helpWhenBare(runSimRun));
 
 sim
   .command("generate")
@@ -561,5 +566,28 @@ sim
   .option("--path <path>", "Orq folder path for a new dataset", "Default")
   .option("--dataset-id <id>", "Append to this existing dataset")
   .action((options) => runSimUploadDataset(options));
+
+const codingAgent = program
+  .command("coding-agent")
+  .description("Coding-agent target utilities.")
+  .exitOverride(clickUsageExit);
+
+codingAgent
+  .command("build-image")
+  .description(
+    "Build the default coding-agent image from the Dockerfile shipped in the package.",
+  )
+  .option(
+    "--tag <tag>",
+    "Image tag; the default is the image CodingAgentTarget looks for",
+  )
+  .option("--binary <binary>", "Container CLI, e.g. docker or podman")
+  .option("--context <context>", "Docker context, e.g. orbstack")
+  .option(
+    "--build-arg <pair>",
+    "KEY=VALUE, repeatable; pins an agent version",
+    collect,
+  )
+  .action(runCodingAgentBuildImage);
 
 program.parse(process.argv);

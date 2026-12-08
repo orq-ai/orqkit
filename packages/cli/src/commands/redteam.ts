@@ -7,7 +7,9 @@ import {
   executeRedteamValidateDataset,
   type RedteamIO,
   type RedteamRunArguments,
-} from "@orq-ai/evaluatorq/redteam";
+} from "@orq-ai/evaluatorq/cli";
+
+import { guarded } from "./failure.js";
 
 export interface RootModelOptions {
   fastModel?: string;
@@ -38,27 +40,6 @@ export function applyRootModelFlags(options: RootModelOptions): void {
     if (!(error instanceof BadParameter)) throw error;
     console.error(error.render());
     process.exit(2);
-  }
-}
-
-async function guarded(body: () => Promise<number> | number): Promise<void> {
-  try {
-    const code = await body();
-    if (code) process.exitCode = code;
-  } catch (error) {
-    if (error instanceof BadParameter) {
-      console.error(error.render());
-      process.exitCode = 2;
-      return;
-    }
-    if (process.env.EQ_DEBUG) throw error;
-    console.error(
-      `Error: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    console.error(
-      "Set EQ_DEBUG=1 to see the full traceback; report at https://github.com/orq-ai/orqkit/issues",
-    );
-    process.exitCode = 1;
   }
 }
 
@@ -157,15 +138,7 @@ export function redteamRunArguments(
   };
 }
 
-export function runRedteam(
-  options: RedteamCommandOptions,
-  command?: { outputHelp: () => void },
-): Promise<void> {
-  if (command && Object.values(options).every((value) => value === undefined)) {
-    command.outputHelp();
-    process.exitCode = 2;
-    return Promise.resolve();
-  }
+export function runRedteam(options: RedteamCommandOptions): Promise<void> {
   return guarded(() => executeRedteamRun(redteamRunArguments(options), io));
 }
 

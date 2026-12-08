@@ -162,6 +162,8 @@ export interface SimulateParams {
   client?: OpenAI;
   /** Receives the finished run, after recommendations and the executive summary are attached. */
   onRun?: (run: SimulationRun) => void;
+  /** Receives progress messages from generation and saving; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 /**
@@ -469,6 +471,7 @@ async function _simulateCore(
             firstMessages ??= new FirstMessageGenerator({
               llmConfig,
               client: params.generationClient ?? client,
+              log: params.log,
             });
             return firstMessages;
           },
@@ -803,7 +806,7 @@ async function _simulateCore(
         await run.save(output);
         savedPath = output;
       } else savedPath = await autoSaveSimulationRun(run);
-      console.debug(`Run saved: ${savedPath}`);
+      params.log?.(`Run saved: ${savedPath}`);
     } catch (error) {
       console.warn(
         "Failed to prepare or save simulation run; completed results are still returned",
@@ -903,10 +906,12 @@ export async function generateAndSimulate(
                 const personaGen = new PersonaGenerator({
                   llmConfig,
                   client: params.generationClient ?? client,
+                  log: params.log,
                 });
                 const scenarioGen = new ScenarioGenerator({
                   llmConfig,
                   client: params.generationClient ?? client,
+                  log: params.log,
                 });
 
                 const [personas, scenarios] = await Promise.all([
@@ -933,6 +938,7 @@ export async function generateAndSimulate(
                     llmConfig,
                     client: params.generationClient ?? client,
                     rateLimitDelay: 0,
+                    log: params.log,
                   });
                   generatedDatapoints =
                     await generator.generateFromCombinations(

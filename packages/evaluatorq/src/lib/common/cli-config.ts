@@ -12,11 +12,6 @@ import { pythonJsonDumps } from "./python-json.js";
 
 export const STDIN_SOURCE = "-";
 
-export const MODEL_OPTION_NOTE =
-  "Provider resolved from env: ORQ_API_KEY -> Orq router, else OPENAI_API_KEY " +
-  "(+ OPENAI_BASE_URL) -> OpenAI-compatible endpoint. The role defaults are " +
-  "provider-prefixed for the router; going OpenAI-direct means passing the bare id.";
-
 export function examples(...lines: string[]): string {
   return ["Examples", ...lines].join("\n");
 }
@@ -305,4 +300,17 @@ export function applyModelFlags(
   };
   (options.replace ? setCliModels : addCliModels)(roles, parsed);
   exportCliModels();
+}
+
+export function pythonIsoformat(date: Date): string {
+  const iso = date.toISOString();
+  const millis = date.getUTCMilliseconds();
+  return `${iso.slice(0, 19)}${millis ? `.${String(millis * 1000).padStart(6, "0")}` : ""}+00:00`;
+}
+
+export function pythonPathStr(path: string): string {
+  const absolute = path.startsWith("/");
+  const parts = path.split("/").filter((part) => part !== "" && part !== ".");
+  const joined = parts.join("/");
+  return absolute ? `/${joined}` : joined || ".";
 }

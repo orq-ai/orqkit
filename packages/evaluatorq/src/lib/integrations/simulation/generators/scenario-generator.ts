@@ -165,6 +165,8 @@ export interface ScenarioGeneratorConfig {
   model?: string;
   client?: OpenAI;
   apiKey?: string;
+  /** Receives progress messages; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 /**
@@ -226,7 +228,10 @@ export class ScenarioGenerator {
   }
   private client: OpenAI;
 
+  private readonly log: (message: string) => void;
+
   constructor(config?: ScenarioGeneratorConfig) {
+    this.log = config?.log ?? (() => {});
     this.llmConfig = simRoleConfig(
       resolveSimLlmConfig(config ?? {}, "ScenarioGenerator"),
       "sim.generator",
@@ -458,7 +463,7 @@ Return ONLY a JSON array, no other text.`;
             ...s,
             starting_emotion: emotion,
           };
-          console.debug(
+          this.log(
             `Adjusted scenario '${s.name}' to emotion '${emotion}' for coverage`,
           );
         }
@@ -490,7 +495,7 @@ Return ONLY a JSON array, no other text.`;
         ...s,
         criteria: newCriteria,
       };
-      console.debug("Added must_not_happen criterion for coverage");
+      this.log("Added must_not_happen criterion for coverage");
     }
 
     return scenarios;

@@ -134,7 +134,7 @@ export class DefaultHooks implements PipelineHooks {
         ? dirname(options.autoSavePath)
         : ".evaluatorq/runs");
     this.info(
-      `[redteam] Tip: visualise results with  "eq dashboard ${shellPath(directory)}"`,
+      `[redteam] Tip: visualise results with  "orq dashboard ${shellPath(directory)}"`,
     );
   }
 }
