@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { inspect } from "node:util";
 
 import { resolveDashboardAuth } from "../../../src/lib/dashboard/auth.js";
 import type { DashboardSettings } from "../../../src/lib/trace-finder/settings.js";
@@ -89,5 +90,7 @@ describe("dashboard auth", () => {
       ).baseUrl,
     ).toBe("https://my.orq.ai");
     expect(JSON.stringify(resolved)).not.toContain("sk-test");
+    expect(inspect(resolved)).not.toContain("sk-test");
+    expect(resolved.apiKey).toBe("sk-test");
   });
 });

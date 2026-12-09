@@ -21,12 +21,26 @@ const METHOD_LABELS: Record<AuthMethod, string> = {
 };
 
 export class DashboardAuth {
+  readonly #apiKey: string | null;
+  readonly #profile: OrqProfile | null;
+
   constructor(
     readonly method: AuthMethod,
-    readonly apiKey: string | null,
+    apiKey: string | null,
     readonly baseUrl: string,
-    readonly profile: OrqProfile | null = null,
-  ) {}
+    profile: OrqProfile | null = null,
+  ) {
+    this.#apiKey = apiKey;
+    this.#profile = profile;
+  }
+
+  get apiKey(): string | null {
+    return this.#apiKey;
+  }
+
+  get profile(): OrqProfile | null {
+    return this.#profile;
+  }
 
   get label(): string {
     if (this.method === "cli_profile" && this.profile)
