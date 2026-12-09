@@ -66,6 +66,15 @@ export interface InsightsCommandArguments {
   durationMsMin?: number;
   durationMsMax?: number;
 }
+async function readLabelSpecFile(path: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    throw new RangeError(
+      `--label ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
 export async function executeInsights(
   args: InsightsCommandArguments,
   io: { print: (message: string) => void },
@@ -200,7 +209,7 @@ export async function executeInsights(
   const labels: (LabelSpec | string)[] = [];
   for (const value of args.label ?? []) {
     if (value.endsWith(".json"))
-      labels.push(new LabelSpec(JSON.parse(await readFile(value, "utf8"))));
+      labels.push(new LabelSpec(await readLabelSpecFile(value)));
     else labels.push(value);
   }
   const settings = await effectiveDashboardSettings({

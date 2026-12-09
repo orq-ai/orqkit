@@ -1,3 +1,4 @@
+import { isRecord } from "../common/records.js";
 import type { ReportSection } from "../contracts.js";
 import { hasRepeatedOrdering, type PairwiseVote } from "../pairwise.js";
 import type { PairwiseEntry, PairwiseRun } from "../pairwise-run.js";
@@ -185,10 +186,6 @@ function buildJudgesSection(run: PairwiseRun): ReportSection {
     rows,
   };
   return { kind: "pairwise_judges", title: "Judges", data };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function classifyObservations(

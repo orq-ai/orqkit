@@ -120,6 +120,18 @@ describe("filter wiring", () => {
       'hx-include="#filter-form"',
     );
   });
+
+  it("answers a filter POST without a form body with 400", async () => {
+    const id = rid("runs", "redteam_valid.json");
+    const r = await handle(
+      new Request(`http://local/r/${id}/filter`, {
+        method: "POST",
+        body: "{}",
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    expect(r.status).toBe(400);
+  });
 });
 
 describe("core routes", () => {

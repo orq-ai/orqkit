@@ -122,24 +122,32 @@ export class PythonFrameworkBridge {
         else resolve(value);
       };
       const stop = (error: Error) => {
-        if (active) this.fail(error);
+        if (active)
+          this.fail(
+            error instanceof PythonFrameworkError
+              ? error
+              : new PythonFrameworkError(
+                  `Python framework worker was stopped: ${error.message}`,
+                  { cause: error },
+                ),
+          );
         finish(error);
       };
       const onAbort = () => stop(aborted(signal as AbortSignal));
       if (signal?.aborted) return onAbort();
       signal?.addEventListener("abort", onAbort, { once: true });
-      timer = setTimeout(
-        () =>
-          stop(
-            new PythonFrameworkTimeoutError(
-              `${this.framework} worker timed out after ${this.timeoutMs} ms`,
-            ),
-          ),
-        this.timeoutMs,
-      );
       const run = async () => {
         if (settled) return;
         active = true;
+        timer = setTimeout(
+          () =>
+            stop(
+              new PythonFrameworkTimeoutError(
+                `${this.framework} worker timed out after ${this.timeoutMs} ms`,
+              ),
+            ),
+          this.timeoutMs,
+        );
         try {
           if (this.closed)
             throw new PythonFrameworkError("Python framework target is closed");
