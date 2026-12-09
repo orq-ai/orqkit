@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { inspect } from "node:util";
 
 import { cliProcess } from "../../../src/lib/common/cli-oauth.js";
 import {
@@ -137,6 +138,8 @@ describe("dashboard auth", () => {
     );
     expect(accountLabel(oauth)).toBe("CLI OAuth on my.orq.ai");
     expect(JSON.stringify(resolved)).not.toContain("sk-test");
+    expect(inspect(resolved)).not.toContain("sk-test");
+    expect(resolved.apiKey).toBe("sk-test");
   });
 });
 

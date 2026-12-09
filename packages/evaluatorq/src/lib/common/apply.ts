@@ -3,6 +3,7 @@ import type OpenAI from "openai";
 import { extractJsonFromResponse } from "./extract-json.js";
 import { executeChatCompletion } from "./llm-call.js";
 import { jsonWithFallback } from "./messages.js";
+import { isRecord } from "./records.js";
 import { pythonSplit, pythonStrip, SPACE, xmlEscape } from "./sanitize.js";
 import { unifiedDiff } from "./unified-diff.js";
 
@@ -158,13 +159,10 @@ export function applyEdits(
   return text;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 function parseObject(content: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(extractJsonFromResponse(content));
-    return isObject(parsed) ? parsed : null;
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -184,7 +182,7 @@ export function parseEdits(
   }
   const edits: Edit[] = [];
   for (const item of raw) {
-    if (!isObject(item)) {
+    if (!isRecord(item)) {
       return null;
     }
     const { find, replace } = item;

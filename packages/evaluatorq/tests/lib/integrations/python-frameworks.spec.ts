@@ -36,6 +36,7 @@ for line in sys.stdin:
     else:
         value = params["messages"][-1]["content"]
         if value == "hang": time.sleep(60)
+        if value == "slow": time.sleep(0.4)
         if value == "exit": sys.exit(3)
         if value == "malformed":
             print("not JSON", flush=True)
@@ -240,6 +241,23 @@ test("timeouts kill the worker and cannot silently restart its history", async (
   isGone(context.key);
 });
 
+test("time spent queued behind another call does not count against the timeout", async () => {
+  const target = new PydanticAITarget({ ...options(), timeoutMs: 600 });
+  try {
+    await target.getAgentContext();
+    const results = await Promise.all([
+      target.respond(message("slow")),
+      target.respond(message("slow")),
+    ]);
+    expect(results.map((result) => result.text.split(":")[1])).toEqual([
+      "1",
+      "2",
+    ]);
+  } finally {
+    await target.close();
+  }
+});
+
 test("abort kills the worker and close rejects pending requests", async () => {
   const target = new CrewAITarget(options());
   const context = await target.getAgentContext();
@@ -252,6 +270,9 @@ test("abort kills the worker and close rejects pending requests", async () => {
   try {
     await expect(request).rejects.toMatchObject({ name: "AbortError" });
     await waitUntilGone(context.key);
+    const next = await target.respond(message("next")).catch((error) => error);
+    expect(next).toBeInstanceOf(PythonFrameworkError);
+    expect(next.name).not.toBe("AbortError");
   } finally {
     await target.close();
   }
