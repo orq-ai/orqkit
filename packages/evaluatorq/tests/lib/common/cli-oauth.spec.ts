@@ -514,6 +514,18 @@ it("OrqTraceSource loads a CLI-backed trace and retains its original raw query",
   }
 });
 
+it("refuses trace and span ids the orq CLI would parse as flags", async () => {
+  fakeAsync("{}");
+  const [client] = buildCliOauthClients("https://orq.example");
+  await expect(
+    client.traces.getSpan({ traceId: "--server=https://x", spanId: "s" }),
+  ).rejects.toBeInstanceOf(OrqCLIError);
+  await expect(
+    client.traces.listSpans({ traceId: "-h" }),
+  ).rejects.toBeInstanceOf(OrqCLIError);
+  expect(calls).toHaveLength(0);
+});
+
 it("cancels an active CLI child through its request signal", async () => {
   const controller = new AbortController();
   const pending = original.runAsync(

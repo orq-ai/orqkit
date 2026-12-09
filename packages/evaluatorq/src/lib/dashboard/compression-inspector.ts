@@ -425,7 +425,12 @@ export function compressionInspectorRoutes(
   }
 
   async function checked(req: Request): Promise<Form | Response> {
-    const form = (await req.formData()) as unknown as Form;
+    let form: Form;
+    try {
+      form = (await req.formData()) as unknown as Form;
+    } catch {
+      return pageResponse({ notice: "The request body is not a form." }, 400);
+    }
     const rejected = requestRejected(req, form);
     if (rejected) return pageResponse({ notice: rejected }, 403);
     return form;

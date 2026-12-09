@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { z } from "zod/v4";
 
+import { isRecord } from "./common/records.js";
 import { scrubKnownSecrets } from "./common/redact.js";
 import { withRetry } from "./common/retry.js";
 import type { FetchLike } from "./common/trace-input.js";
@@ -66,8 +67,6 @@ class RateLimitResponse extends Error {
     super("Orq result upload rate limited");
   }
 }
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const isEvaluationResultCell = (
   value: unknown,
 ): value is { type: string; value: Record<string, unknown> } =>

@@ -263,6 +263,18 @@ test("every POST rejects a missing csrf token before any source work", async () 
   expect(h.clientBuilds()).toBe(0);
 });
 
+test("a POST whose body is not a form is a 400, not a 500", async () => {
+  const h = harness();
+  const response = await h.call(
+    "POST",
+    "/compression-inspector/source/orq",
+    { trace_id: "t" },
+    { "content-type": "application/json" },
+  );
+  expect(response.status).toBe(400);
+  expect(h.clientBuilds()).toBe(0);
+});
+
 test("an Orq load searches the last seven days and renders the preview", async () => {
   const h = harness();
   const response = await h.call("POST", "/compression-inspector/source/orq", {
