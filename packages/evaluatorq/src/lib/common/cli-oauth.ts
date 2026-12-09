@@ -267,7 +267,9 @@ class CLI {
       options.signal?.throwIfAborted();
     } catch (cause) {
       options.signal?.throwIfAborted();
-      throw new OrqCLIError(`Could not start the orq CLI: ${String(cause)}`);
+      throw new OrqCLIError(
+        `Could not start the orq CLI: ${safeError(String(cause))}`,
+      );
     }
     if (result.returncode) {
       const detail = safeError(result.stderr);
@@ -325,6 +327,12 @@ class CLI {
 
 type Opt<T> = T | null | undefined;
 
+function positional(value: string): string {
+  if (value.startsWith("-"))
+    throw new OrqCLIError(`Invalid Orq identifier: ${safeError(value)}`);
+  return value;
+}
+
 class Traces {
   constructor(private readonly cli: CLI) {}
 
@@ -368,12 +376,12 @@ class Traces {
     return this.getSpanAsync(p, options);
   }
 
-  getSpanAsync(
+  async getSpanAsync(
     p: { traceId: string; spanId: string },
     options?: SourceRequestOptions,
   ): Promise<unknown> {
     return this.cli.call(
-      ["traces", "get-span", p.traceId, p.spanId],
+      ["traces", "get-span", positional(p.traceId), positional(p.spanId)],
       undefined,
       ["TracesGetSpan", `/traces/${p.traceId}/spans/${p.spanId}`],
       options,
@@ -387,7 +395,7 @@ class Traces {
     return this.listSpansAsync(p, options);
   }
 
-  listSpansAsync(
+  async listSpansAsync(
     p: {
       traceId: string;
       limit?: Opt<number>;
@@ -395,7 +403,7 @@ class Traces {
     },
     options?: SourceRequestOptions,
   ): Promise<unknown> {
-    const args = ["traces", "list-spans", p.traceId];
+    const args = ["traces", "list-spans", positional(p.traceId)];
     if (p.limit != null) args.push("--limit", String(p.limit));
     if (p.pageToken != null) args.push("--page-token", p.pageToken);
     return this.cli.call(

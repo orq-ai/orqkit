@@ -347,8 +347,10 @@ async function reportFilter(rid: string, req: Request, roots: string[]) {
   } catch (exc) {
     return text(`Error loading report: ${(exc as Error).message}`, 422);
   }
+  const submitted = await req.formData().catch(() => null);
+  if (!submitted) return text("400 Bad Request", 400);
   const selections: Record<string, string[]> = {};
-  for (const [key, value] of (await req.formData()).entries())
+  for (const [key, value] of submitted.entries())
     selections[key] = [...(selections[key] ?? []), String(value)];
   const filtered = filterDef.apply(report, selections);
   const body = await surfaceBody(rid, surface, report, roots, filtered);
