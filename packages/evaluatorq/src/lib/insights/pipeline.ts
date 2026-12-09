@@ -40,7 +40,10 @@ import {
 } from "./models.js";
 import { resolvePopulation } from "./population.js";
 import {
+  CODING_AGENT,
+  CODING_CONVERSATION_LABELS,
   CODING_LABELS,
+  CODING_TOOL_LABELS,
   DIMENSION_FIELDS,
   LABEL_PRESETS,
   SENTIMENT,
@@ -583,10 +586,13 @@ export async function prepareInsightsConfig(
   const dimensions = options.dimensions ?? ["intent", "failure", "sentiment"],
     labels = resolveLabelSpecs(options.labels ?? [], dimensions);
   const codingByName = new Map(
-    CODING_LABELS.slice(1).map((spec) => [spec.name, spec]),
+    [...CODING_CONVERSATION_LABELS, ...CODING_TOOL_LABELS].map((spec) => [
+      spec.name,
+      spec,
+    ]),
   );
   let selected: LabelSpec[];
-  if (options.codingAnalysis) selected = [...CODING_LABELS.slice(1)];
+  if (options.codingAnalysis) selected = [...codingByName.values()];
   else {
     const names = options.codingLabels ?? [];
     if (new Set(names).size !== names.length)
@@ -654,7 +660,7 @@ export async function insights(
     directory = options.runsDir ?? getInsightsRunsDir();
   const allSpecs = [
     ...config.labels,
-    ...(codingEnabled ? [CODING_LABELS[0] as LabelSpec] : []),
+    ...(codingEnabled ? [CODING_AGENT] : []),
     ...config.codingLabels,
   ];
   const plan = stagePlan(population, allSpecs, config.dimensions, {
@@ -717,7 +723,7 @@ export async function insights(
     const coverageSpecs = [
       ...config.labels,
       ...config.codingLabels.filter(
-        (spec) => !["unfixed_error", "risky_action"].includes(spec.name),
+        (spec) => !CODING_TOOL_LABELS.some((tool) => tool.name === spec.name),
       ),
     ];
     const resolved = await resolvePopulation(population, {

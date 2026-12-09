@@ -1,3 +1,5 @@
+import { isRecord } from "./records.js";
+
 export const VALID_PATH_PATTERN =
   /^[a-zA-Z_][a-zA-Z0-9_]*(?:\.(?:[a-zA-Z_][a-zA-Z0-9_]*|\d+)|\[-?\d+\])*$/;
 
@@ -22,17 +24,13 @@ export function isValidTemplatePath(path: string): boolean {
   return VALID_PATH_PATTERN.test(path);
 }
 
-function isDict(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function resolveNested(data: Replacements, path: string): unknown {
   let current: unknown = data;
   for (const segment of path.split(".")) {
     const bracketAt = segment.indexOf("[");
     const key = bracketAt === -1 ? segment : segment.slice(0, bracketAt);
     if (key) {
-      if (!isDict(current) || !Object.hasOwn(current, key)) {
+      if (!isRecord(current) || !Object.hasOwn(current, key)) {
         return NOT_FOUND;
       }
       current = current[key];
@@ -113,7 +111,7 @@ function asciiJson(value: unknown): string {
 }
 
 function format(value: unknown): string {
-  if (isDict(value) || Array.isArray(value)) {
+  if (isRecord(value) || Array.isArray(value)) {
     return asciiJson(value);
   }
   if (typeof value === "string") {
