@@ -1,3 +1,4 @@
+import { loadTypedReport } from "../common/dashboard/library.js";
 import { esc } from "../common/reports/html-helpers.js";
 import type { PairwiseVote } from "../pairwise.js";
 import { classifyDetails } from "../pairwise-reports/export-html.js";
@@ -14,7 +15,6 @@ import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
 import { pwSideColour, pwSideLabel } from "./pairwise-palette.js";
 import { panel, shortModel } from "./report-kit.js";
-import { resolveRun } from "./sim-compare.js";
 import { singleTraceUrl, traceLinkButton } from "./trace-links.js";
 
 const PAGE_SIZE = 25;
@@ -351,7 +351,11 @@ export async function pairwiseRowListRoute(
   query: URLSearchParams,
   roots: readonly string[],
 ): Promise<Response> {
-  const [status, run] = await resolveRun<PairwiseRun>(rid, roots, "pairwise");
+  const [status, run] = await loadTypedReport<PairwiseRun>(
+    rid,
+    roots,
+    "pairwise",
+  );
   if (run === null)
     return status === "error"
       ? htmlResponse("Report could not be loaded.", 422)
@@ -377,7 +381,11 @@ export async function pairwiseComparisonRoute(
   query: URLSearchParams,
   roots: readonly string[],
 ): Promise<Response> {
-  const [status, run] = await resolveRun<PairwiseRun>(rid, roots, "pairwise");
+  const [status, run] = await loadTypedReport<PairwiseRun>(
+    rid,
+    roots,
+    "pairwise",
+  );
   if (run === null)
     return status === "error"
       ? htmlResponse("Report could not be loaded.", 422)

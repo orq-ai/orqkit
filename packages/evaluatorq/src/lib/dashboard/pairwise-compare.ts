@@ -1,9 +1,12 @@
+import { loadTypedReport } from "../common/dashboard/library.js";
 import { pairIndicesByKey } from "../common/matching.js";
 import { esc, kpiCards, pct } from "../common/reports/html-helpers.js";
 import { pyFixed, pyPercent } from "../common/reports/number-format.js";
 import { fleissKappa, kappaLabel, verdict } from "../pairwise-reports/stats.js";
 import type { PairwiseRun } from "../pairwise-run.js";
+import { errorPage } from "./compare-page.js";
 import { minuteStamp } from "./format.js";
+import { htmlResponse } from "./http.js";
 import {
   pwSideColour,
   pwSideLabel,
@@ -12,7 +15,6 @@ import {
 import { intervalBar } from "./pairwise-tabs.js";
 import { panel } from "./report-kit.js";
 import { page } from "./shell.js";
-import { errorPage, resolveRun } from "./sim-compare.js";
 import { reportBackLink } from "./view.js";
 
 const MATCH_WARN_BELOW = 0.5;
@@ -194,12 +196,12 @@ export async function comparePairwiseRoute(
     return errorPage("Pick two runs to compare.", 400, "pairwise");
   if (ridA === ridB)
     return errorPage("Pick two different runs to compare.", 400, "pairwise");
-  const [statusA, runA] = await resolveRun<PairwiseRun>(
+  const [statusA, runA] = await loadTypedReport<PairwiseRun>(
     ridA,
     roots,
     "pairwise",
   );
-  const [statusB, runB] = await resolveRun<PairwiseRun>(
+  const [statusB, runB] = await loadTypedReport<PairwiseRun>(
     ridB,
     roots,
     "pairwise",
@@ -217,11 +219,10 @@ export async function comparePairwiseRoute(
       "pairwise",
     );
   const body = renderPairwiseComparePage(ridA, ridB, runA, runB);
-  return new Response(
+  return htmlResponse(
     await page("Compare", body, {
       activeSurface: "pairwise",
       backHtml: reportBackLink("pairwise"),
     }),
-    { headers: { "content-type": "text/html; charset=utf-8" } },
   );
 }

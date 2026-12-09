@@ -18,6 +18,7 @@ import { codepointCompare } from "../common/sanitize.js";
 import type { ReportResult } from "../integrations/simulation/reports/helpers.js";
 import { simulationIndividualEntries } from "../integrations/simulation/reports/sections.js";
 import type { SimulationRun } from "../integrations/simulation/run-store.js";
+import { errorPage } from "./compare-page.js";
 import { minuteStamp, pyInt, signed } from "./format.js";
 import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
@@ -503,36 +504,6 @@ export async function renderComparePage(
   );
 }
 
-export type ResolvedRun<T> =
-  | readonly ["ok", T]
-  | readonly ["missing", null]
-  | readonly ["error", null];
-
-export async function resolveRun<T = unknown>(
-  rid: string,
-  roots: readonly string[],
-  surface: string,
-): Promise<ResolvedRun<T>> {
-  return loadTypedReport<T>(rid, roots, surface);
-}
-
-export async function errorPage(
-  message: string,
-  status: number,
-  surface: string,
-): Promise<Response> {
-  const body =
-    '<header class="report-hero"><h2 class="report-hero-title">Run comparison</h2></header>' +
-    `<p class="sim-empty">${esc(message)}</p>`;
-  return htmlResponse(
-    await page("Compare", body, {
-      activeSurface: surface,
-      backHtml: reportBackLink(surface),
-    }),
-    status,
-  );
-}
-
 export async function compareSimRoute(
   query: URLSearchParams,
   roots: readonly string[],
@@ -542,8 +513,16 @@ export async function compareSimRoute(
   if (!ridA || !ridB) return errorPage("Pick two runs to compare.", 400, "sim");
   if (ridA === ridB)
     return errorPage("Pick two different runs to compare.", 400, "sim");
-  const [statusA, runA] = await resolveRun<SimulationRun>(ridA, roots, "sim");
-  const [statusB, runB] = await resolveRun<SimulationRun>(ridB, roots, "sim");
+  const [statusA, runA] = await loadTypedReport<SimulationRun>(
+    ridA,
+    roots,
+    "sim",
+  );
+  const [statusB, runB] = await loadTypedReport<SimulationRun>(
+    ridB,
+    roots,
+    "sim",
+  );
   if (statusA === "error" || statusB === "error")
     return errorPage(
       `Run ${statusA === "error" ? "A" : "B"} could not be loaded (the report may be corrupt).`,
@@ -580,8 +559,16 @@ export async function compareSimTranscriptRoute(
       '<p class="sim-empty">Invalid conversation index.</p>',
       400,
     );
-  const [statusA, runA] = await resolveRun<SimulationRun>(ridA, roots, "sim");
-  const [statusB, runB] = await resolveRun<SimulationRun>(ridB, roots, "sim");
+  const [statusA, runA] = await loadTypedReport<SimulationRun>(
+    ridA,
+    roots,
+    "sim",
+  );
+  const [statusB, runB] = await loadTypedReport<SimulationRun>(
+    ridB,
+    roots,
+    "sim",
+  );
   if (statusA === "error" || statusB === "error")
     return htmlResponse(
       '<p class="sim-empty">A run could not be loaded (report may be corrupt).</p>',
