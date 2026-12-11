@@ -9,6 +9,7 @@ import { DEFAULT_ORQ_BASE_URL, envText } from "../common/env-config.js";
 import { withFileLock } from "../common/file-lock.js";
 import { TASKS } from "../common/model-role-definitions.js";
 import { writePrivateAtomic } from "../common/private-files.js";
+import { camelToSnake, pythonJsonDumps } from "../common/python-json.js";
 import { pythonStrip } from "../common/sanitize.js";
 import { decryptApiKey, encryptApiKey } from "./secure-credentials.js";
 
@@ -62,8 +63,6 @@ type Row = Record<string, unknown>;
 const record = (value: unknown): value is Row =>
   value != null && typeof value === "object" && !Array.isArray(value);
 const own = (value: Row, key: string) => Object.hasOwn(value, key);
-const snake = (key: string) =>
-  key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`);
 function integer(value: unknown): unknown {
   if (typeof value === "boolean") return Number(value);
   if (
@@ -157,7 +156,7 @@ function canonical(value: unknown): unknown {
   if (!record(value)) return value;
   const out = { ...value };
   for (const key of [...KEYS, ...LEGACY_KEYS]) {
-    const old = snake(key);
+    const old = camelToSnake(key);
     if (!own(out, key) && own(out, old)) out[key] = out[old];
     if (old !== key) delete out[old];
   }
@@ -439,6 +438,15 @@ function patchModelOverrides(
     }
   return nested;
 }
+function pythonSettingsDocument(persisted: Row): Row {
+  const known = new Set([...KEYS, ...LEGACY_KEYS]);
+  return Object.fromEntries(
+    Object.entries(persisted).map(([key, value]) => [
+      known.has(key) ? camelToSnake(key) : key,
+      value,
+    ]),
+  );
+}
 export async function saveDashboardSettings(
   settings: DashboardSettings,
   path = dashboardSettingsPath(),
@@ -544,7 +552,7 @@ export async function saveDashboardSettings(
         );
       await writePrivateAtomic(
         path,
-        `${JSON.stringify(persisted, null, 2)}\n`,
+        `${pythonJsonDumps(pythonSettingsDocument(persisted))}\n`,
         { privateDirectory: false },
       );
     },

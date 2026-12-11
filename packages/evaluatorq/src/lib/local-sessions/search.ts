@@ -10,6 +10,7 @@ import {
   sep,
 } from "node:path";
 
+import { BadParameter } from "../common/errors.js";
 import { blocksText } from "./items.js";
 import { errorKind } from "./jsonl.js";
 import {
@@ -143,18 +144,18 @@ export async function searchSessions(
     query.limit < 1 ||
     query.limit > MAX_SELECTED_SESSIONS
   )
-    throw new RangeError(
+    throw new BadParameter(
       `limit must be between 1 and ${MAX_SELECTED_SESSIONS}`,
     );
   if (
     query.text !== null &&
     Array.from(query.text).length > MAX_SESSION_TEXT_CHARS
   )
-    throw new RangeError(
+    throw new BadParameter(
       `text must be at most ${MAX_SESSION_TEXT_CHARS} characters`,
     );
   if (query.sources.some((source) => !SESSION_SOURCES.includes(source)))
-    throw new Error("unknown session source");
+    throw new BadParameter("unknown session source");
   const started = performance.now(),
     budget = options.deadlineMs ?? SEARCH_DEADLINE_MS,
     aborted = () => Boolean(options.signal?.aborted),

@@ -270,6 +270,7 @@ test("capture registration stays bounded across source lifecycles", async () => 
   }
 });
 test("SDK validation recovery rejects missing identities and mismatched span details", async () => {
+  process.env.ORQ_DEBUG = "1";
   const source = new OrqTraceSource(client());
   try {
     mode = "bad-query";
