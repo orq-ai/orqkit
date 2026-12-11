@@ -11,7 +11,10 @@ import { dirname, resolve } from "node:path";
 
 import type OpenAI from "openai";
 
-import { resolveLlmClient } from "../../../common/llm-client.js";
+import {
+  configuredLlmProvider,
+  resolveLlmClient,
+} from "../../../common/llm-client.js";
 import { llmConcurrencyLimit } from "../../../common/llm-limit.js";
 import { resolveDatapointParallelism } from "../../../common/parallelism.js";
 import { resolveRecommendations } from "../../../common/recommendations.js";
@@ -1054,11 +1057,10 @@ async function withSimulationSession(
     (!params.userSimulator ||
       !params.judge ||
       (mode === "run" && !params.generationClient)) &&
-    !process.env.ORQ_API_KEY &&
-    !process.env.OPENAI_API_KEY
+    configuredLlmProvider() === null
   ) {
     throw new Error(
-      "Set ORQ_API_KEY or OPENAI_API_KEY, or pass client/llmConfig.client for simulation",
+      "Set ORQ_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY, or pass client/llmConfig.client for simulation",
     );
   }
   const reportPath = resolveAlias(

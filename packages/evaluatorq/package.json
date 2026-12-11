@@ -168,6 +168,7 @@
     "node": ">=22.13"
   },
   "peerDependencies": {
+    "@anthropic-ai/sdk": ">=0.60.0",
     "@orq-ai/node": "^4.18.4",
     "@langchain/core": ">=1.0.0",
     "@langchain/langgraph": ">=1.0.0",
@@ -185,6 +186,9 @@
     "@openai/agents": ">=0.22.0"
   },
   "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
     "@orq-ai/node": {
       "optional": true
     },
@@ -242,6 +246,7 @@
     "zod": "^3.25.28"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^0.60.0",
     "@langchain/core": "^1.0.0",
     "@langchain/langgraph": "^1.0.0",
     "@opentelemetry/api": "^1.9.0",

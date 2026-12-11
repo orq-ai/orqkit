@@ -295,9 +295,9 @@ it("rejects replay selectors and restores the original case scope, steering and 
   }
 });
 it("requires credentials unless a shared or per-role client is supplied", () => {
-  const previous = [process.env.OPENAI_API_KEY, process.env.ORQ_API_KEY];
-  delete process.env.OPENAI_API_KEY;
-  delete process.env.ORQ_API_KEY;
+  const names = ["OPENAI_API_KEY", "ORQ_API_KEY", "ANTHROPIC_API_KEY"];
+  const previous = names.map((name) => process.env[name]);
+  for (const name of names) delete process.env[name];
   try {
     expect(() =>
       validateCredentialsAndDeps({
@@ -314,7 +314,7 @@ it("requires credentials unless a shared or per-role client is supplied", () => 
       }),
     ).not.toThrow();
   } finally {
-    for (const [index, name] of ["OPENAI_API_KEY", "ORQ_API_KEY"].entries()) {
+    for (const [index, name] of names.entries()) {
       const value = previous[index];
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
