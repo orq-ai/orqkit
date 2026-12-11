@@ -1,6 +1,6 @@
 import type OpenAI from "openai";
 
-import { envRaw } from "../common/env-config.js";
+import { configuredLlmProvider } from "../common/llm-client.js";
 import { AgentTarget } from "../contracts.js";
 import type { DataPoint } from "../types.js";
 import { listAvailableCategories } from "./adaptive/strategy-registry.js";
@@ -288,11 +288,10 @@ export function validateCredentialsAndDeps(options: {
     !options.llmClient &&
     !options.config.attacker.client &&
     !options.config.evaluator.client &&
-    !envRaw("OPENAI_API_KEY") &&
-    !envRaw("ORQ_API_KEY")
+    configuredLlmProvider() === null
   )
     throw new CredentialError(
-      "Missing LLM credentials for attack/evaluation models. Set OPENAI_API_KEY for direct OpenAI access, or ORQ_API_KEY to use the ORQ router.",
+      "Missing LLM credentials for attack/evaluation models. Set OPENAI_API_KEY for direct OpenAI access, ORQ_API_KEY to use the ORQ router, or ANTHROPIC_API_KEY to use Claude directly.",
     );
   if (
     options.replay === null &&
