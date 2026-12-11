@@ -42,10 +42,10 @@ function hostFromOrqBaseUrl(value: string): string {
  * The Orq platform host, from ORQ_BASE_URL or production.
  *
  * `includeDeprecatedRouterUrl` also reads ROUTER_BASE_URL when ORQ_BASE_URL is
- * unset, taking the host from a `/vN/router` URL. Simulation and tracing pass
- * it because simulation used to read only ROUTER_BASE_URL, and ignoring it
- * would move a staging run onto production. Any other
- * router URL could be a proxy, so platform data then needs ORQ_BASE_URL.
+ * unset, taking the host from a `/vN/router` URL. Callers that used to follow
+ * ROUTER_BASE_URL pass it, since ignoring it would move a staging run onto
+ * production. Any other router URL could be a proxy, so platform data then
+ * needs ORQ_BASE_URL.
  * Remove the option together with ROUTER_BASE_URL support.
  */
 export function resolveOrqHost({
