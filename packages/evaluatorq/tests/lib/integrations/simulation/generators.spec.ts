@@ -365,6 +365,21 @@ describe("ScenarioGenerator criteria", () => {
     expect(scenario?.conversation_strategy).toBeUndefined();
   });
 
+  test.each([
+    ["false", false],
+    ["true", true],
+    [false, false],
+  ])("reads is_edge_case %p as %p", async (value, expected) => {
+    const [scenario] = await generateWith({ is_edge_case: value });
+    expect(scenario?.is_edge_case).toBe(expected);
+  });
+
+  test("drops a scenario whose is_edge_case is not a yes or no", async () => {
+    await expect(generateWith({ is_edge_case: "sometimes" })).rejects.toThrow(
+      SimulationGenerationError,
+    );
+  });
+
   test("asks the model for criteria", async () => {
     const { client, requests } = makeListClient({
       generator: () => ({
