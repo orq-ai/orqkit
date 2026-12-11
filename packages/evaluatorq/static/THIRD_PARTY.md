@@ -3,4 +3,5 @@
 - vega-lite 5.21.0, BSD-3-Clause, https://cdn.jsdelivr.net/npm/vega-lite@5.21.0/build/vega-lite.min.js
 - vega-embed 6.29.0, BSD-3-Clause, https://cdn.jsdelivr.net/npm/vega-embed@6.29.0/build/vega-embed.min.js
 - htmx.org 2.0.4, 0BSD, https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js
-- Avio Sans and ES Klarheit Kurrent (fonts/), Orq brand fonts, redistribution licence to be confirmed before release
+- Avio Sans (fonts/AvioSans-*), a modified and renamed Inter, SIL Open Font License 1.1, fonts/OFL-AvioSans.txt
+- ES Klarheit Kurrent and Kurrent Mono (fonts/ESKlarheitKurrent*), Extraset Type Foundry, commercial, redistribution licence to be confirmed before release
