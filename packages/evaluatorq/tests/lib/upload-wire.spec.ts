@@ -11,7 +11,6 @@ import {
   type SendResultsOptions,
   sendResultsToOrq,
   serializeResultsPayload,
-  UPLOAD_TIMEOUT_MS,
 } from "../../src/lib/send-results.js";
 import type { EvaluatorqResult } from "../../src/lib/types.js";
 
@@ -172,53 +171,64 @@ it("limits rejected 429 uploads to three attempts without changing their payload
   expect(bodies).toHaveLength(3);
   expect(new Set(bodies).size).toBe(1);
 }, 15_000);
-it("aborts the fixed read deadline and never repeats a timed-out upload", async () => {
-  const original = globalThis.setTimeout;
-  const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
-    handler: (...args: unknown[]) => void,
-    timeout?: number,
-    ...args: unknown[]
-  ) =>
-    original(
-      handler,
-      timeout === UPLOAD_TIMEOUT_MS ? 5 : timeout,
-      ...args,
-    )) as typeof setTimeout);
-  let calls = 0,
-    aborted = false;
-  try {
-    const result = await sendResultsToOrq({
-      ...base(),
-      fetch: async (_url, init) => {
-        calls++;
-        return new Response(
-          new ReadableStream({
-            start(controller) {
-              init.signal?.addEventListener(
-                "abort",
-                () => {
-                  aborted = true;
-                  controller.error(new Error("read timed out"));
-                },
-                { once: true },
-              );
-            },
-          }),
-        );
-      },
-    });
-    expect(result).toBeNull();
-    expect(calls).toBe(1);
-    expect(aborted).toBe(true);
-    expect(
-      warn.mock.calls.some((call) =>
-        String(call[0]).includes("may still finish"),
-      ),
-    ).toBe(true);
-  } finally {
-    timer.mockRestore();
-  }
-});
+it.each([
+  [undefined, 120],
+  ["2", 2],
+])(
+  "aborts the read deadline (EVALUATORQ_UPLOAD_TIMEOUT_S=%p gives %ps) and never repeats a timed-out upload",
+  async (setting, seconds) => {
+    const saved = process.env.EVALUATORQ_UPLOAD_TIMEOUT_S;
+    if (setting === undefined) delete process.env.EVALUATORQ_UPLOAD_TIMEOUT_S;
+    else process.env.EVALUATORQ_UPLOAD_TIMEOUT_S = setting;
+    const original = globalThis.setTimeout;
+    const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
+      handler: (...args: unknown[]) => void,
+      timeout?: number,
+      ...args: unknown[]
+    ) =>
+      original(
+        handler,
+        timeout === seconds * 1000 ? 5 : timeout,
+        ...args,
+      )) as typeof setTimeout);
+    let calls = 0,
+      aborted = false;
+    try {
+      const result = await sendResultsToOrq({
+        ...base(),
+        fetch: async (_url, init) => {
+          calls++;
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                init.signal?.addEventListener(
+                  "abort",
+                  () => {
+                    aborted = true;
+                    controller.error(new Error("read timed out"));
+                  },
+                  { once: true },
+                );
+              },
+            }),
+          );
+        },
+      });
+      expect(result).toBeNull();
+      expect(calls).toBe(1);
+      expect(aborted).toBe(true);
+      const message = warn.mock.calls
+        .map((call) => String(call[0]))
+        .find((text) => text.includes("may still finish"));
+      expect(message).toContain(`after ${seconds}s`);
+      expect(message).toContain("EVALUATORQ_UPLOAD_TIMEOUT_S");
+    } finally {
+      timer.mockRestore();
+      if (saved === undefined) delete process.env.EVALUATORQ_UPLOAD_TIMEOUT_S;
+      else process.env.EVALUATORQ_UPLOAD_TIMEOUT_S = saved;
+    }
+  },
+);
 it("propagates caller cancellation before sending anything", async () => {
   const controller = new AbortController();
   controller.abort(
