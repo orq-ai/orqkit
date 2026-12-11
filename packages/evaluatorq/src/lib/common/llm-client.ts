@@ -1,6 +1,6 @@
 import type OpenAI from "openai";
 
-import { resolveOrqHost, resolveRouterBaseUrl } from "../orq-host.js";
+import { resolveOrqHost } from "../orq-host.js";
 import { envRaw } from "./env-config.js";
 
 export const ORQ_ROUTER_SUFFIX = "/v3/router";
@@ -32,8 +32,7 @@ export function clientRoutesThroughOrq(
 }
 
 /**
- * The platform host for results of a run on this client. A legacy proxy
- * ROUTER_BASE_URL needs ORQ_BASE_URL, so platform data cannot reach the proxy.
+ * The platform host for results of a run on this client.
  */
 export function resolveResultsBaseUrl(
   client?: { baseURL?: unknown } | null,
@@ -42,7 +41,7 @@ export function resolveResultsBaseUrl(
     const host = stripSlashes(String(client.baseURL));
     return stripSlashes(host.slice(0, -ORQ_ROUTER_SUFFIX.length));
   }
-  return stripSlashes(resolveOrqHost({ legacyRouter: true }));
+  return stripSlashes(resolveOrqHost());
 }
 
 export interface ResolveLlmClientOptions {
@@ -92,7 +91,7 @@ export async function resolveLlmClient(
   if (orqApiKey) {
     const baseURL = orqHost
       ? `${stripSlashes(orqHost)}${ORQ_ROUTER_SUFFIX}`
-      : resolveRouterBaseUrl();
+      : `${stripSlashes(resolveOrqHost())}${ORQ_ROUTER_SUFFIX}`;
     return {
       client: new OpenAIClient({
         apiKey: orqApiKey,

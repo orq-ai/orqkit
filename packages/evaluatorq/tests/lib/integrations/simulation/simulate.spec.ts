@@ -15,7 +15,6 @@ import {
   generateAndSimulate,
   simulate,
 } from "../../../../src/lib/integrations/simulation/simulation/index.js";
-import type { TargetCallback } from "../../../../src/lib/integrations/simulation/types.js";
 import { finishTurn, makeFakeClient } from "./fake-client.js";
 
 const persona = {
@@ -51,7 +50,7 @@ const audited = (occurred: boolean) => [
 ];
 
 describe("simulate", () => {
-  test("rejects ambiguous upload configuration before executing a row", async () => {
+  test("stops before any row when only ROUTER_BASE_URL is set", async () => {
     const saved = {
       ORQ_BASE_URL: process.env.ORQ_BASE_URL,
       ROUTER_BASE_URL: process.env.ROUTER_BASE_URL,
@@ -75,7 +74,7 @@ describe("simulate", () => {
           datapoints: [datapoint("a")],
           targetCallback: target,
         }),
-      ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+      ).rejects.toThrow("ROUTER_BASE_URL is no longer read");
       await expect(
         generateAndSimulate({
           evaluationName: "invalid-generation-upload",
@@ -83,7 +82,7 @@ describe("simulate", () => {
           client,
           targetCallback: target,
         }),
-      ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+      ).rejects.toThrow("ROUTER_BASE_URL is no longer read");
       expect(target).not.toHaveBeenCalled();
       expect(generate).not.toHaveBeenCalled();
     } finally {
@@ -380,48 +379,6 @@ describe("simulate", () => {
     expect(String(init.body)).toContain("criteria_verified=false");
   });
 
-  test("uploads to the host of a ROUTER_BASE_URL set on its own", async () => {
-    const originalBase = process.env.ORQ_BASE_URL;
-    delete process.env.ORQ_BASE_URL;
-    process.env.ROUTER_BASE_URL = "https://staging.example/v3/router";
-    process.env.ORQ_API_KEY = "test-key";
-    const fetchSpy = mock(async () => new Response("{}", { status: 200 }));
-    globalThis.fetch = fetchSpy as unknown as typeof fetch;
-    const { client } = makeFakeClient({
-      judge: () => finishTurn(audited(true)),
-    });
-
-    try {
-      await simulate({
-        evaluationName: "router-only",
-        client,
-        datapoints: [datapoint("a")],
-        targetCallback: async () => "reply",
-      });
-    } finally {
-      delete process.env.ROUTER_BASE_URL;
-      if (originalBase !== undefined) {
-        process.env.ORQ_BASE_URL = originalBase;
-      }
-    }
-
-    const [url] = fetchSpy.mock.calls.find((call) =>
-      String((call as unknown as [string])[0]).endsWith(
-        "/v2/spreadsheets/evaluations/receive",
-      ),
-    ) as unknown as [string];
-    expect(url).toBe(
-      "https://staging.example/v2/spreadsheets/evaluations/receive",
-    );
-    expect(
-      fetchSpy.mock.calls.every((call) =>
-        String((call as unknown as [string])[0]).startsWith(
-          "https://staging.example/",
-        ),
-      ),
-    ).toBe(true);
-  });
-
   test("scores an unverified row once, so it warns once", async () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     const { client } = makeFakeClient({ judge: () => finishTurn([]) });
@@ -499,12 +456,6 @@ describe("simulate", () => {
     });
 
     expect(argumentCounts).toEqual([1]);
-  });
-
-  test("a target callback can be called with messages alone", async () => {
-    const target: TargetCallback = async () => "reply";
-
-    expect(await target([])).toBe("reply");
   });
 
   test("uploadResults: false skips the upload", async () => {

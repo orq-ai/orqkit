@@ -26,7 +26,7 @@ import type { TargetAgent } from "./runner/simulation.js";
  * so users don't need to wire the plumbing themselves.
  */
 
-import { resolveOrqHost } from "../../orq-host.js";
+import { resolveSimulationHost } from "../../orq-host.js";
 import { currentConversation } from "./conversation.js";
 import type { ChatMessage } from "./types.js";
 
@@ -174,7 +174,7 @@ export function fromOrqAgent(
       const { Orq } = await import("@orq-ai/node");
       cachedClient = new Orq({
         apiKey,
-        serverURL: resolveOrqHost({ legacyRouter: true }),
+        serverURL: resolveSimulationHost(),
       });
     }
 

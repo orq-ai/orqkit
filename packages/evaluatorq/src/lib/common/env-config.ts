@@ -63,6 +63,13 @@ const ROWS: readonly EnvVar[] = [
     { minValue: 0.1 },
   ),
   row(
+    "EVALUATORQ_UPLOAD_TIMEOUT_S",
+    "float",
+    120,
+    "Orq results upload timeout, read per upload.",
+    { minValue: 1 },
+  ),
+  row(
     "EVALUATORQ_FAST_MODEL",
     "raw",
     "openai/gpt-6-luna",

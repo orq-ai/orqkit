@@ -21,7 +21,7 @@ import {
   UsageSchema,
 } from "../../contracts.js";
 import { parseSavedDateTime } from "../../formats/time.js";
-import { resolveOrqHost } from "../../orq-host.js";
+import { resolveSimulationHost } from "../../orq-host.js";
 import { extractSingleDatapoint } from "./datapoint-io.js";
 import type {
   Datapoint,
@@ -484,7 +484,7 @@ export function buildSimulationRun(
     orqBaseUrl:
       options.orqBaseUrl ??
       (["orq_agent", "orq_deployment"].includes(options.targetKind)
-        ? resolveOrqHost({ legacyRouter: true })
+        ? resolveSimulationHost()
         : null),
     datapoints: options.datapoints?.length ? options.datapoints : null,
     replayVersion: options.datapoints?.length ? REPLAY_VERSION : null,
