@@ -43,10 +43,12 @@ beforeEach(async () => {
     EVALUATORQ_DIR: process.env.EVALUATORQ_DIR,
     ORQ_API_KEY: process.env.ORQ_API_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
   };
   process.env.EVALUATORQ_DIR = dir;
   delete process.env.ORQ_API_KEY;
   delete process.env.OPENAI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   warn = spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(async () => {
