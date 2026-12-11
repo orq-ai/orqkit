@@ -46,47 +46,10 @@ describe("resolveRouterBaseUrl", () => {
     expect(resolveRouterBaseUrl()).toBe("https://a.example/v3/router");
   });
 
-  test("invalid deprecated router URLs fail before a request", () => {
-    for (const value of [
-      "my.staging.orq.ai/v3/router",
-      "ftp://example.com/router",
-    ]) {
-      process.env.ROUTER_BASE_URL = value;
-      expect(() => resolveRouterBaseUrl()).toThrow(
-        "ROUTER_BASE_URL is not a valid URL",
-      );
-    }
+  test("a ROUTER_BASE_URL set on its own raises instead of being used", () => {
+    process.env.ROUTER_BASE_URL = "https://b.example/v3/router";
+    expect(() => resolveRouterBaseUrl()).toThrow(
+      "ROUTER_BASE_URL is no longer read",
+    );
   });
-
-  test("ROUTER_BASE_URL still applies on its own", () => {
-    process.env.ROUTER_BASE_URL = "https://b.example/custom";
-    expect(resolveRouterBaseUrl()).toBe("https://b.example/custom");
-  });
-});
-
-test("a fresh process warns once specifically when both base variables are set", () => {
-  const module = new URL("../../../../src/lib/orq-host.ts", import.meta.url)
-    .href;
-  const result = Bun.spawnSync(
-    [
-      process.execPath,
-      "--eval",
-      `import {resolveRouterBaseUrl} from ${JSON.stringify(module)};resolveRouterBaseUrl();resolveRouterBaseUrl();`,
-    ],
-    {
-      env: {
-        ...process.env,
-        ORQ_BASE_URL: "https://platform.example",
-        ROUTER_BASE_URL: "https://proxy.example/v3/router",
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
-  expect(result.exitCode).toBe(0);
-  const stderr = new TextDecoder().decode(result.stderr);
-  expect(
-    stderr.split("ROUTER_BASE_URL is ignored because ORQ_BASE_URL is also set")
-      .length - 1,
-  ).toBe(1);
 });

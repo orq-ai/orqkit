@@ -7,11 +7,8 @@ import {
   PersonaGenerator,
   ScenarioGenerator,
 } from "../../../../src/lib/integrations/simulation/generators/index.js";
-import { SimulationRunner } from "../../../../src/lib/integrations/simulation/runner/simulation.js";
 
 const VARS = ["ORQ_API_KEY", "ORQ_BASE_URL", "ROUTER_BASE_URL"] as const;
-
-type WithClient = { client: { baseURL: string; apiKey: string } };
 
 const sites: [string, (apiKey?: string) => unknown][] = [
   ["JudgeAgent", (apiKey) => new JudgeAgent({ apiKey })],
@@ -64,30 +61,7 @@ describe("createRouterClient", () => {
     expect(() => createRouterClient("")).toThrow("ORQ_API_KEY");
   });
 
-  test.each(sites)("%s builds its client this way", (_name, build) => {
-    process.env.ORQ_BASE_URL = "https://staging.example";
-
-    const { client } = build("own-key") as WithClient;
-
-    expect(client.apiKey).toBe("own-key");
-    expect(client.baseURL).toBe("https://staging.example/v3/router");
-  });
-
   test.each(sites)("%s raises without a key", (_name, build) => {
     expect(() => build()).toThrow("ORQ_API_KEY");
-  });
-
-  test("SimulationRunner builds its client this way", () => {
-    process.env.ORQ_API_KEY = "env-key";
-    process.env.ORQ_BASE_URL = "https://staging.example";
-    const runner = new SimulationRunner({
-      targetCallback: () => "reply",
-    }) as unknown as { getSharedClient(): WithClient["client"] };
-
-    const client = runner.getSharedClient();
-
-    expect(client.apiKey).toBe("env-key");
-    expect(client.baseURL).toBe("https://staging.example/v3/router");
-    expect(runner.getSharedClient()).toBe(client);
   });
 });

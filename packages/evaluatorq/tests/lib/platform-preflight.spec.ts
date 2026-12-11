@@ -80,7 +80,7 @@ test("an invalid ORQ_BASE_URL fails evaluation before any job", async () => {
   expect(calls).toBe(0);
 });
 
-test("simulation upload configuration is checked before generation", async () => {
+test("simulation stops before generation when only ROUTER_BASE_URL is set", async () => {
   let calls = 0;
   const targetCallback = async () => {
     calls++;
@@ -88,13 +88,13 @@ test("simulation upload configuration is checked before generation", async () =>
   };
   await expect(
     simulate({ evaluationName: "preflight", datapoints: [], targetCallback }),
-  ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+  ).rejects.toThrow("ROUTER_BASE_URL is no longer read");
   await expect(
     generateAndSimulate({
       evaluationName: "preflight",
       agentDescription: "Fixture",
       targetCallback,
     }),
-  ).rejects.toThrow("set ORQ_BASE_URL explicitly");
+  ).rejects.toThrow("ROUTER_BASE_URL is no longer read");
   expect(calls).toBe(0);
 });
