@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { z } from "zod/v4";
 
+import { envFloat } from "./common/env-config.js";
 import { isRecord } from "./common/records.js";
 import { scrubKnownSecrets } from "./common/redact.js";
 import { withRetry } from "./common/retry.js";
@@ -53,7 +54,6 @@ const OrqResponseSchema = z.object({
   experiment_url: z.string().nullable().optional(),
 });
 export type OrqResponse = z.infer<typeof OrqResponseSchema>;
-export const UPLOAD_TIMEOUT_MS = 120_000;
 export class SendResultsError extends Error {
   override name = "SendResultsError";
 }
@@ -165,6 +165,7 @@ async function postResults(
   url: string,
   options: SendResultsOptions,
   body: string,
+  timeoutMs: number,
 ): Promise<PostResult | null> {
   try {
     return await withRetry(
@@ -174,7 +175,7 @@ async function postResults(
         const timer = setTimeout(() => {
           expired = true;
           controller.abort();
-        }, UPLOAD_TIMEOUT_MS);
+        }, timeoutMs);
         const signal = options.signal
           ? AbortSignal.any([options.signal, controller.signal])
           : controller.signal;
@@ -212,15 +213,17 @@ export async function sendResultsToOrq(
   try {
     options.signal?.throwIfAborted();
     const payload = serializeResultsPayload(options),
-      baseUrl = (options.baseUrl ?? resolveOrqHost()).replace(/\/+$/, "");
+      baseUrl = (options.baseUrl ?? resolveOrqHost()).replace(/\/+$/, ""),
+      timeoutS = envFloat("EVALUATORQ_UPLOAD_TIMEOUT_S");
     const posted = await postResults(
       `${baseUrl}/v2/spreadsheets/evaluations/receive`,
       options,
       JSON.stringify(payload),
+      timeoutS * 1000,
     );
     if (posted === null)
       throw new SendResultsError(
-        `Orq results upload timed out after ${UPLOAD_TIMEOUT_MS / 1000}s. The server may still finish and create the run: check the experiment before uploading again.`,
+        `Orq results upload timed out after ${timeoutS}s. The server may still finish and create the run: check the experiment before uploading again. To wait longer, set EVALUATORQ_UPLOAD_TIMEOUT_S.`,
       );
     if (!posted.response.ok)
       throw new SendResultsError(
