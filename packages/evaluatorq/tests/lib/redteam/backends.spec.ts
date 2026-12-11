@@ -42,6 +42,7 @@ beforeEach(() => {
   for (const key of [
     "ORQ_API_KEY",
     "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
     "AZURE_OPENAI_API_KEY",
     "ORQ_DISABLE_TRACING",
   ]) {

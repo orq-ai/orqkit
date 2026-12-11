@@ -13,6 +13,7 @@ import {
 import { toStrictSchema } from "../integrations/simulation/utils/strict-schema.js";
 import { getField } from "./fields.js";
 import type { ClassifyQuestion, ClassifyRequest } from "./judge.js";
+import { isAnthropicClient } from "./llm-client.js";
 import { llmSlot } from "./llm-limit.js";
 import { priceUsage } from "./model-catalogue.js";
 import { classifierQuestionWirePayloads } from "./model-input.js";
@@ -507,10 +508,21 @@ export interface ChatParseOptions extends BaseCallOptions {
 function parseCompletion(
   completion: ChatCompletionLike,
   responseModel: NamedSchema | null | undefined,
+  client: OpenAI,
 ): ChatCompletionLike {
   return {
     ...completion,
     choices: (completion.choices ?? []).map((choice) => {
+      // OpenAI reports a structured-output refusal as `message.refusal` with
+      // finish reason "stop", and the ladder reads it there; the Anthropic
+      // adapter maps a refusal to "content_filter", which would throw.
+      if (
+        choice.finish_reason === "content_filter" &&
+        choice.message.refusal &&
+        isAnthropicClient(client)
+      ) {
+        choice = { ...choice, finish_reason: "stop" };
+      }
       if (choice.finish_reason === "length") {
         throw new LengthFinishReasonError(completion);
       }
@@ -571,7 +583,7 @@ export async function executeChatParse(
   const raw = await withEffortRetry(client, model, params, () =>
     postChat(client, params, timeoutMs, options.signal),
   );
-  const response = parseCompletion(raw, responseModel);
+  const response = parseCompletion(raw, responseModel, client);
   recordLlmResponse(span, response);
   return { response, usage: await completionUsage(response, model, client) };
 }

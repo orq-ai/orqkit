@@ -50,6 +50,13 @@ const ROWS: readonly EnvVar[] = [
     { secret: true },
   ),
   row(
+    "ANTHROPIC_API_KEY",
+    "raw",
+    null,
+    "Anthropic backend key when neither ORQ_API_KEY nor OPENAI_API_KEY is set.",
+    { secret: true },
+  ),
+  row(
     "OPENAI_BASE_URL",
     "raw",
     null,
