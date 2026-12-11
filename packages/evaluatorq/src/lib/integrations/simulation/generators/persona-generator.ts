@@ -4,29 +4,59 @@
  * Generates user personas from agent descriptions and optional context.
  */
 
-import OpenAI from "openai";
+import type OpenAI from "openai";
+import { z } from "zod/v4";
 
-import {
-  getTraceContextHeaders,
-  recordLLMInput,
-  recordLLMResponse,
-  withLLMSpan,
-  withSimulationSpan,
-} from "../tracing.js";
+import { createRouterClient } from "../client.js";
+import { resolveSimulationModel } from "../defaults.js";
+import { withSimulationSpan } from "../tracing.js";
 import type { CommunicationStyle, Persona } from "../types.js";
-import { extractJsonFromResponse } from "../utils/extract-json.js";
 import { delimit } from "../utils/sanitize.js";
+import {
+  nonBlankString,
+  requestJsonList,
+  tokenBudgetForItems,
+} from "./structured-call.js";
 
 // Temperature settings for different generation modes
 const TEMPERATURE_CREATIVE = 0.8;
 const TEMPERATURE_BALANCED = 0.7;
 
-const VALID_STYLES = new Set<string>(["formal", "casual", "terse", "verbose"]);
+const personaTokenBudget = (numPersonas: number) =>
+  tokenBudgetForItems(numPersonas, 600);
 
-/** Clamp a number to [0, 1]. */
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
+const STYLES = [
+  "formal",
+  "casual",
+  "terse",
+  "verbose",
+] as const satisfies readonly CommunicationStyle[];
+
+const PERSONA_ITEM_SCHEMA = z.object({
+  name: z.string(),
+  patience: z.number(),
+  assertiveness: z.number(),
+  politeness: z.number(),
+  technical_level: z.number(),
+  communication_style: z.enum(STYLES),
+  background: z.string(),
+});
+
+// A trait clamped to [0, 1]; a numeric string counts as its number.
+const trait = z
+  .union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())])
+  .transform((value) => Math.max(0, Math.min(1, value)));
+
+// What a persona item must hold once the strict schema is not enforced.
+const PERSONA_PARSE_SCHEMA = z.object({
+  name: nonBlankString,
+  patience: trait,
+  assertiveness: trait,
+  politeness: trait,
+  technical_level: trait,
+  communication_style: z.enum(STYLES),
+  background: z.string(),
+}) satisfies z.ZodType<Persona>;
 
 const PERSONA_GENERATOR_PROMPT = `You are an expert persona designer for AI agent testing. Create realistic, memorable user personas that feel like real people, not stereotypes.
 
@@ -98,62 +128,8 @@ export class PersonaGenerator {
   private client: OpenAI;
 
   constructor(config?: PersonaGeneratorConfig) {
-    this.model = config?.model ?? "azure/gpt-4o-mini";
-    if (config?.client) {
-      this.client = config.client;
-    } else {
-      const apiKey = config?.apiKey ?? process.env.ORQ_API_KEY;
-      if (!apiKey) {
-        throw new Error(
-          "ORQ_API_KEY environment variable is not set. Set it or pass apiKey/client in config.",
-        );
-      }
-      this.client = new OpenAI({
-        baseURL: process.env.ROUTER_BASE_URL || "https://api.orq.ai/v3/router",
-        apiKey,
-      });
-    }
-  }
-
-  /**
-   * Parse LLM response content into Persona objects.
-   */
-  private static parsePersonas(content: string): Persona[] {
-    const extracted = extractJsonFromResponse(content);
-    let personaDicts: unknown[];
-    try {
-      const parsed: unknown = JSON.parse(extracted);
-      if (!Array.isArray(parsed)) {
-        console.warn("Failed to parse personas: expected JSON array");
-        return [];
-      }
-      personaDicts = parsed;
-    } catch {
-      console.warn("Failed to parse personas JSON response");
-      return [];
-    }
-
-    const personas: Persona[] = [];
-    for (const pDict of personaDicts) {
-      try {
-        const p = pDict as Record<string, unknown>;
-        const rawStyle = String(p.communication_style ?? "casual");
-        personas.push({
-          name: String(p.name ?? ""),
-          patience: clamp01(Number(p.patience ?? 0.5)),
-          assertiveness: clamp01(Number(p.assertiveness ?? 0.5)),
-          politeness: clamp01(Number(p.politeness ?? 0.5)),
-          technical_level: clamp01(Number(p.technical_level ?? 0.5)),
-          communication_style: VALID_STYLES.has(rawStyle)
-            ? (rawStyle as CommunicationStyle)
-            : "casual",
-          background: String(p.background ?? ""),
-        });
-      } catch (e) {
-        console.warn(`Failed to parse persona: ${e}`);
-      }
-    }
-    return personas;
+    this.model = config?.model ?? resolveSimulationModel();
+    this.client = config?.client ?? createRouterClient(config?.apiKey);
   }
 
   /**
@@ -192,46 +168,19 @@ Generate ${numPersonas} diverse personas for testing this agent.
 
 Return ONLY a JSON array, no other text.`;
 
-        const llmMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] =
-          [
-            { role: "system", content: PERSONA_GENERATOR_PROMPT },
-            { role: "user", content: userPrompt },
-          ];
-
-        const response = await withLLMSpan(
-          {
-            model: this.model,
-            temperature: TEMPERATURE_CREATIVE,
-            maxTokens: 4000,
-            purpose: "persona_generation",
-          },
-          async (llmSpan) => {
-            recordLLMInput(
-              llmSpan,
-              llmMessages.map((m) => ({
-                role: m.role,
-                content: typeof m.content === "string" ? m.content : "",
-              })),
-            );
-
-            const traceHeaders = await getTraceContextHeaders();
-            const res = await this.client.chat.completions.create(
-              {
-                model: this.model,
-                messages: llmMessages,
-                temperature: TEMPERATURE_CREATIVE,
-                max_tokens: 4000,
-              },
-              { headers: traceHeaders },
-            );
-
-            recordLLMResponse(llmSpan, res);
-            return res;
-          },
-        );
-
-        const content = response.choices[0]?.message.content ?? "[]";
-        const personas = PersonaGenerator.parsePersonas(content);
+        const personas = await requestJsonList({
+          client: this.client,
+          model: this.model,
+          system: PERSONA_GENERATOR_PROMPT,
+          user: userPrompt,
+          temperature: TEMPERATURE_CREATIVE,
+          maxTokens: personaTokenBudget(numPersonas),
+          purpose: "persona_generation",
+          listKey: "personas",
+          itemSchema: PERSONA_ITEM_SCHEMA,
+          parseItem: PERSONA_PARSE_SCHEMA,
+          label: "PersonaGenerator",
+        });
 
         if (personas.length < numPersonas) {
           console.warn(
@@ -365,46 +314,19 @@ IMPORTANT:
 
 Return ONLY a JSON array, no other text.`;
 
-        const covMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] =
-          [
-            { role: "system", content: PERSONA_GENERATOR_PROMPT },
-            { role: "user", content: userPrompt },
-          ];
-
-        const response = await withLLMSpan(
-          {
-            model: this.model,
-            temperature: TEMPERATURE_BALANCED,
-            maxTokens: 4000,
-            purpose: "persona_generation_coverage",
-          },
-          async (llmSpan) => {
-            recordLLMInput(
-              llmSpan,
-              covMessages.map((m) => ({
-                role: m.role,
-                content: typeof m.content === "string" ? m.content : "",
-              })),
-            );
-
-            const traceHeaders = await getTraceContextHeaders();
-            const res = await this.client.chat.completions.create(
-              {
-                model: this.model,
-                messages: covMessages,
-                temperature: TEMPERATURE_BALANCED,
-                max_tokens: 4000,
-              },
-              { headers: traceHeaders },
-            );
-
-            recordLLMResponse(llmSpan, res);
-            return res;
-          },
-        );
-
-        const content = response.choices[0]?.message.content ?? "[]";
-        let personas = PersonaGenerator.parsePersonas(content);
+        let personas = await requestJsonList({
+          client: this.client,
+          model: this.model,
+          system: PERSONA_GENERATOR_PROMPT,
+          user: userPrompt,
+          temperature: TEMPERATURE_BALANCED,
+          maxTokens: personaTokenBudget(numPersonas),
+          purpose: "persona_generation_coverage",
+          listKey: "personas",
+          itemSchema: PERSONA_ITEM_SCHEMA,
+          parseItem: PERSONA_PARSE_SCHEMA,
+          label: "PersonaGenerator",
+        });
 
         // Validate coverage and fill gaps if needed
         personas = this.ensureStyleCoverage(personas, styles);

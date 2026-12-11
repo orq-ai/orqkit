@@ -9,8 +9,9 @@
  * - ORQ_DISABLE_TRACING=1 or ORQ_DISABLE_TRACING=true
  *
  * When ORQ_API_KEY is provided:
- * - Uses ORQ_BASE_URL to derive the OTEL endpoint (my.*.orq.ai -> api.*.orq.ai/v2/otel)
- * - Falls back to https://api.orq.ai/v2/otel if ORQ_BASE_URL is not set
+ * - Sends traces to ORQ_BASE_URL + /v2/otel, the same host as the rest of the API
+ * - Falls back to https://my.orq.ai/v2/otel if ORQ_BASE_URL is not set
+ * - Turns tracing off with a warning if the host cannot be resolved
  * - Authorization header is automatically added with the API key
  *
  * Set ORQ_DEBUG=1 to enable debug logging for tracing setup.
@@ -18,6 +19,8 @@
 
 import type { Tracer } from "@opentelemetry/api";
 import type { NodeSDK } from "@opentelemetry/sdk-node";
+
+import { resolveOrqHost } from "../orq-host.js";
 
 let sdk: NodeSDK | null = null;
 let tracer: Tracer | null = null;
@@ -49,35 +52,25 @@ export function isTracingEnabled(): boolean {
  *
  * Priority:
  * 1. OTEL_EXPORTER_OTLP_ENDPOINT - explicit endpoint override
- * 2. ORQ_BASE_URL - derive API endpoint from base URL (e.g., my.orq.ai -> api.orq.ai)
- * 3. Default to production api.orq.ai when only ORQ_API_KEY is set
+ * 2. ORQ_BASE_URL - the Orq host with /v2/otel appended
+ * 3. Default to production my.orq.ai when only ORQ_API_KEY is set
  */
-function getOtlpEndpoint(): string | undefined {
-  // Explicit endpoint takes precedence
+export function getOtlpEndpoint(): string | undefined {
   if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     return process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
   }
-
-  // If ORQ_API_KEY is set, derive endpoint from ORQ_BASE_URL or use default
-  if (process.env.ORQ_API_KEY) {
-    const baseUrl = process.env.ORQ_BASE_URL;
-    if (baseUrl) {
-      // Transform my.*.orq.ai -> api.*.orq.ai/v2/otel
-      // e.g., https://my.staging.orq.ai -> https://api.staging.orq.ai/v2/otel
-      // e.g., https://my.orq.ai -> https://api.orq.ai/v2/otel
-      try {
-        const url = new URL(baseUrl);
-        const host = url.host.replace(/^my\./, "api.");
-        return `${url.protocol}//${host}/v2/otel`;
-      } catch {
-        // Invalid URL, fall through to default
-      }
-    }
-    // Default to production endpoint
-    return "https://api.orq.ai/v2/otel";
+  if (!process.env.ORQ_API_KEY) {
+    return undefined;
   }
-
-  return undefined;
+  try {
+    return `${resolveOrqHost()}/v2/otel`;
+  } catch (error) {
+    // Falling back to production here would send a staging user's key there.
+    console.warn(
+      `Tracing is off: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return undefined;
+  }
 }
 
 /**
@@ -169,7 +162,7 @@ export async function initTracingIfNeeded(): Promise<boolean> {
       const source = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
         ? "OTEL_EXPORTER_OTLP_ENDPOINT"
         : process.env.ORQ_BASE_URL
-          ? "ORQ_BASE_URL (derived)"
+          ? "ORQ_BASE_URL"
           : "default (ORQ_API_KEY)";
       console.debug(`[evaluatorq] OTEL tracing enabled`);
       console.debug(`[evaluatorq] OTEL endpoint: ${tracesEndpoint}`);

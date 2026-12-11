@@ -385,8 +385,11 @@ Complete examples are available in the examples folder:
 
 ### Environment Variables
 
-- `ORQ_API_KEY`: API key for Orq platform integration (required for dataset access and sending results). Also enables automatic OTEL tracing to Orq.
-- `ORQ_BASE_URL`: Base URL for Orq platform (default: `https://my.orq.ai`)
+- `ORQ_API_KEY`: API key for Orq platform integration (required for dataset access and sending results). Also enables automatic OTEL tracing to Orq, at `ORQ_BASE_URL` + `/v2/otel`. When it is set, `simulate()` uploads each run as an experiment and starts tracing; pass `uploadResults: false` to skip the upload.
+- `ORQ_BASE_URL`: Base URL for Orq platform (default: `https://my.orq.ai`). Must be a full `http` or `https` URL: an invalid value raises, and tracing turns off with a warning. A plain `http` host other than localhost warns, because the API key is sent to it.
+- `ROUTER_BASE_URL`: No longer read, as in Python. Set it to the Orq host as `ORQ_BASE_URL` instead. Simulation stops with an error when only `ROUTER_BASE_URL` is set, so a run meant for staging does not land on production; everything else ignores it.
+- `EVALUATORQ_LLM_MAX_TOKENS`: Output token budget for each simulator, judge and first-message call, and the floor for persona and scenario generation, which add 600 or 500 tokens per item above it (default: `10000`). An invalid value warns and uses the default.
+- `EVALUATORQ_FAST_MODEL`: Model for the user simulator, judge and generators when no `model` is passed, as in Python's fast role (default: `openai/gpt-6-luna`).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: Custom OpenTelemetry collector endpoint (overrides default Orq endpoint)
 - `OTEL_EXPORTER_OTLP_HEADERS`: Headers for OTEL exporter (format: `key1=value1,key2=value2`)
 - `ORQ_DEBUG`: Enable debug logging for tracing setup
