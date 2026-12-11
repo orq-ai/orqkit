@@ -308,7 +308,7 @@ describe("simulate", () => {
     expect(String(init.body)).toContain("criteria_verified=false");
   });
 
-  test("uploads to the host of a ROUTER_BASE_URL set on its own", async () => {
+  test("stops before any row when only ROUTER_BASE_URL is set", async () => {
     const originalBase = process.env.ORQ_BASE_URL;
     delete process.env.ORQ_BASE_URL;
     process.env.ROUTER_BASE_URL = "https://staging.example/v3/router";
@@ -318,14 +318,20 @@ describe("simulate", () => {
     const { client } = makeFakeClient({
       judge: () => finishTurn(audited(true)),
     });
+    let calls = 0;
 
     try {
-      await simulate({
-        evaluationName: "router-only",
-        client,
-        datapoints: [datapoint("a")],
-        targetCallback: async () => "reply",
-      });
+      await expect(
+        simulate({
+          evaluationName: "router-only",
+          client,
+          datapoints: [datapoint("a")],
+          targetCallback: async () => {
+            calls++;
+            return "reply";
+          },
+        }),
+      ).rejects.toThrow("set ORQ_BASE_URL");
     } finally {
       delete process.env.ROUTER_BASE_URL;
       if (originalBase !== undefined) {
@@ -333,21 +339,8 @@ describe("simulate", () => {
       }
     }
 
-    const [url] = fetchSpy.mock.calls.find((call) =>
-      String((call as unknown as [string])[0]).endsWith(
-        "/v2/spreadsheets/evaluations/receive",
-      ),
-    ) as unknown as [string];
-    expect(url).toBe(
-      "https://staging.example/v2/spreadsheets/evaluations/receive",
-    );
-    expect(
-      fetchSpy.mock.calls.every((call) =>
-        String((call as unknown as [string])[0]).startsWith(
-          "https://staging.example/",
-        ),
-      ),
-    ).toBe(true);
+    expect(calls).toBe(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   test("scores an unverified row once, so it warns once", async () => {

@@ -1,4 +1,4 @@
-import { resolveOrqHost } from "../../../orq-host.js";
+import { resolveSimulationHost } from "../../../orq-host.js";
 
 /**
  * evaluatorq integration for agent simulation.
@@ -111,7 +111,7 @@ export async function simulate(
 
 function uploadHost(uploadResults: boolean | undefined): string | undefined {
   return uploadResults !== false && process.env.ORQ_API_KEY
-    ? resolveOrqHost({ includeDeprecatedRouterUrl: true })
+    ? resolveSimulationHost()
     : undefined;
 }
 
