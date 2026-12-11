@@ -174,7 +174,7 @@ export function fromOrqAgent(
       const { Orq } = await import("@orq-ai/node");
       cachedClient = new Orq({
         apiKey,
-        serverURL: resolveOrqHost({ legacyRouter: true }),
+        serverURL: resolveOrqHost({ includeDeprecatedRouterUrl: true }),
       });
     }
 

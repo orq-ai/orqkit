@@ -67,7 +67,7 @@ export function getOtlpEndpoint(): string | undefined {
   // If ORQ_API_KEY is set, derive endpoint from the configured host or use default
   if (process.env.ORQ_API_KEY) {
     try {
-      const baseUrl = resolveOrqHost({ legacyRouter: true });
+      const baseUrl = resolveOrqHost({ includeDeprecatedRouterUrl: true });
       // Transform my.*.orq.ai -> api.*.orq.ai/v2/otel
       // e.g., https://my.staging.orq.ai -> https://api.staging.orq.ai/v2/otel
       // e.g., https://my.orq.ai -> https://api.orq.ai/v2/otel

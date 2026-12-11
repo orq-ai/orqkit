@@ -479,7 +479,7 @@ export function buildSimulationRun(
     orqBaseUrl:
       options.orqBaseUrl ??
       (["orq_agent", "orq_deployment"].includes(options.targetKind)
-        ? resolveOrqHost({ legacyRouter: true })
+        ? resolveOrqHost({ includeDeprecatedRouterUrl: true })
         : null),
     datapoints: options.datapoints?.length ? options.datapoints : null,
     replayVersion: options.datapoints?.length ? REPLAY_VERSION : null,

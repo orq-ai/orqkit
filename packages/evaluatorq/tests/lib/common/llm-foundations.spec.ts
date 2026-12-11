@@ -588,7 +588,7 @@ test("proxy routing requires an explicit host only for platform operations", asy
   try {
     const resolved = await resolveLlmClient();
     expect(resolved.client.baseURL).toBe("https://proxy.example/custom");
-    expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
+    expect(() => resolveOrqHost({ includeDeprecatedRouterUrl: true })).toThrow(
       "set ORQ_BASE_URL explicitly",
     );
     expect(() => resolveResultsBaseUrl(resolved.client)).toThrow(

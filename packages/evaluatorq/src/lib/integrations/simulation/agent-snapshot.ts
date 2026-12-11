@@ -25,7 +25,7 @@ export function agentInfoFromResponse(
   options: { baseUrl?: string; workspaceKey?: string | null } = {},
 ): AgentInfoSnapshot {
   const baseUrl = (
-    options.baseUrl ?? resolveOrqHost({ legacyRouter: true })
+    options.baseUrl ?? resolveOrqHost({ includeDeprecatedRouterUrl: true })
   ).replace(/\/+$/, "");
   const workspace = options.workspaceKey ?? envRaw("ORQ_WORKSPACE");
   const workspaceKey =

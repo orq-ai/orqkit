@@ -42,7 +42,7 @@ export function resolveResultsBaseUrl(
     const host = stripSlashes(String(client.baseURL));
     return stripSlashes(host.slice(0, -ORQ_ROUTER_SUFFIX.length));
   }
-  return stripSlashes(resolveOrqHost({ legacyRouter: true }));
+  return stripSlashes(resolveOrqHost({ includeDeprecatedRouterUrl: true }));
 }
 
 export interface ResolveLlmClientOptions {

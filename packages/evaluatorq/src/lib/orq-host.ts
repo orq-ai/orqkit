@@ -49,20 +49,25 @@ function hostFromOrqBaseUrl(value: string): string {
 /**
  * The Orq platform host, from ORQ_BASE_URL or production.
  *
- * Simulation and tracing pass `legacyRouter` so a versioned ROUTER_BASE_URL
- * still names the host; any other router URL could be a proxy, so platform
- * data then needs ORQ_BASE_URL.
+ * `includeDeprecatedRouterUrl` also reads ROUTER_BASE_URL when ORQ_BASE_URL is
+ * unset, taking the host from a `/vN/router` URL. Callers that used to follow
+ * ROUTER_BASE_URL pass it, since ignoring it would move a staging run onto
+ * production. Any other router URL could be a proxy, so platform data then
+ * needs ORQ_BASE_URL.
+ * Remove the option together with ROUTER_BASE_URL support.
  */
 export function resolveOrqHost({
-  legacyRouter = false,
+  includeDeprecatedRouterUrl = false,
 }: {
-  legacyRouter?: boolean;
+  includeDeprecatedRouterUrl?: boolean;
 } = {}): string {
   const orqBaseUrl = process.env.ORQ_BASE_URL;
   if (orqBaseUrl) {
     return hostFromOrqBaseUrl(orqBaseUrl);
   }
-  const routerBaseUrl = legacyRouter ? process.env.ROUTER_BASE_URL : undefined;
+  const routerBaseUrl = includeDeprecatedRouterUrl
+    ? process.env.ROUTER_BASE_URL
+    : undefined;
   if (!routerBaseUrl) {
     return DEFAULT_ORQ_BASE_URL;
   }

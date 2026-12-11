@@ -209,7 +209,7 @@ export async function simulate(
 
 function uploadHost(uploadResults: boolean | undefined): string | undefined {
   return uploadResults !== false && process.env.ORQ_API_KEY
-    ? resolveOrqHost({ legacyRouter: true })
+    ? resolveOrqHost({ includeDeprecatedRouterUrl: true })
     : undefined;
 }
 
