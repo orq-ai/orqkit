@@ -254,6 +254,10 @@ export function roleSource(role: Role, task?: string | null): ModelSource {
   return resolve(role, task).source;
 }
 
+export function rolesResolvingTo(model: string): Role[] {
+  return ROLES.filter((role) => resolve(role).model === model);
+}
+
 export function taskOverride(
   task: string,
 ): { model: string; label: string } | null {
