@@ -107,7 +107,22 @@
       "types": "./dist/lib/trace-finder/index.d.ts",
       "import": "./dist/lib/trace-finder/index.js",
       "default": "./dist/lib/trace-finder/index.js"
+    },
+    "./insights": {
+      "development": "./src/lib/insights/index.ts",
+      "types": "./dist/lib/insights/index.d.ts",
+      "import": "./dist/lib/insights/index.js",
+      "default": "./dist/lib/insights/index.js"
+    },
+    "./local-sessions": {
+      "development": "./src/lib/local-sessions/index.ts",
+      "types": "./dist/lib/local-sessions/index.d.ts",
+      "import": "./dist/lib/local-sessions/index.js",
+      "default": "./dist/lib/local-sessions/index.js"
     }
+  },
+  "engines": {
+    "node": ">=22.13"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=0.60.0",
@@ -122,6 +137,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.200.0",
     "@opentelemetry/resources": "^2.0.0",
     "@opentelemetry/semantic-conventions": "^1.28.0",
+    "umap-js": "^1.4.0",
     "vega": "^6.0.0",
     "vega-lite": "^6.4.0"
   },
@@ -162,6 +178,9 @@
     "openai": {
       "optional": true
     },
+    "umap-js": {
+      "optional": true
+    },
     "vega": {
       "optional": true
     },
@@ -191,6 +210,7 @@
     "@opentelemetry/semantic-conventions": "^1.28.0",
     "ai": "^6.0.0",
     "openai": "^4.87.0",
+    "umap-js": "^1.4.0",
     "vega": "^6.4.0",
     "vega-lite": "^6.4.3"
   }
