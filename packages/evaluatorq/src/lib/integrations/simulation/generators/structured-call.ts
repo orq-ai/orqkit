@@ -1,21 +1,14 @@
-/**
- * Shared LLM call for generators that return a JSON list.
- *
- * Asks for a strict JSON schema response and raises instead of returning an
- * empty list, so a failed generation cannot pass as a run with nothing to test.
- */
-
 import type OpenAI from "openai";
 import { z } from "zod/v4";
 
-import { resolveLLMMaxTokens } from "../defaults.js";
-import { withTracedLLMCall } from "../tracing.js";
+import {
+  generateStructured,
+  StructuredGenerationError,
+  usageFromException,
+} from "../../../common/structured-output.js";
+import type { LLMCallConfig, Usage } from "../../../contracts.js";
 import { extractJsonFromResponse } from "../utils/extract-json.js";
-import { sendStrictThenLoose, toStrictSchema } from "../utils/strict-schema.js";
 
-const TIMEOUT_MS = 300_000;
-
-/** Raised when a generator cannot produce usable output. */
 export class SimulationGenerationError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -23,17 +16,7 @@ export class SimulationGenerationError extends Error {
   }
 }
 
-/** A string with something other than whitespace in it. */
-export const nonBlankString = z
-  .string()
-  .refine((value) => value.trim().length > 0, "must not be blank");
-
-/** Output tokens for a list of `count` items, so a longer list is not cut off. */
-export function tokenBudgetForItems(count: number, perItem: number): number {
-  return Math.max(resolveLLMMaxTokens(), perItem * count);
-}
-
-export interface JsonListRequest<T> {
+export interface JsonListRequest {
   client: OpenAI;
   model: string;
   system: string;
@@ -41,139 +24,81 @@ export interface JsonListRequest<T> {
   temperature: number;
   maxTokens: number;
   purpose: string;
-  /** Key the schema wraps the list under, since schemas need an object root. */
   listKey: string;
   itemSchema: z.ZodObject;
-  /**
-   * Checks and converts each returned item. The strict schema is not enforced
-   * when a model rejects it, so every item goes through this one.
-   */
-  parseItem: z.ZodType<T>;
-  /** Used in error messages, e.g. "PersonaGenerator". */
   label: string;
+  llmConfig?: LLMCallConfig;
+  onUsage?: (usage: Usage | null) => void;
 }
 
-/**
- * Request a JSON list from the LLM.
- *
- * A 400 rejecting the strict schema retries once with the same schema without
- * strict; a second rejection is raised. A truncated response is never retried:
- * the same limit would truncate again.
- */
-export async function requestJsonList<T>(
-  request: JsonListRequest<T>,
-): Promise<T[]> {
+export async function requestJsonList(
+  request: JsonListRequest,
+): Promise<Record<string, unknown>[]> {
   const {
     client,
     model,
     system,
     user,
-    temperature,
     maxTokens,
-    purpose,
     listKey,
     itemSchema,
-    parseItem,
     label,
+    llmConfig,
+    onUsage,
   } = request;
-
-  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    { role: "system", content: system },
-    { role: "user", content: user },
-  ];
-
-  const schema = toStrictSchema(z.object({ [listKey]: z.array(itemSchema) }));
-  const response = await withTracedLLMCall(
-    { model, temperature, maxTokens, purpose },
-    messages,
-    async ({ headers, record }) => {
-      const res = await sendStrictThenLoose(label, (strict) =>
-        client.chat.completions.create(
-          {
-            model,
-            messages,
-            temperature,
-            max_tokens: maxTokens,
-            response_format: {
-              type: "json_schema",
-              json_schema: { name: listKey, strict, schema },
-            },
-          },
-          { headers, timeout: TIMEOUT_MS },
-        ),
-      );
-      record(res);
-      return res;
-    },
-  );
-
-  const choice = response.choices[0];
-  if (choice?.finish_reason === "length") {
-    throw new SimulationGenerationError(
-      `${label}: response truncated at max_tokens=${maxTokens}`,
-    );
-  }
-
-  const refusal = choice?.message.refusal;
-  if (refusal) {
-    throw new SimulationGenerationError(`${label}: model refused: ${refusal}`);
-  }
-
-  const content = choice?.message.content;
-  if (!content?.trim()) {
-    throw new SimulationGenerationError(`${label}: empty response from LLM`);
-  }
-
+  let raw: string;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(extractJsonFromResponse(content));
-  } catch (err) {
-    throw new SimulationGenerationError(
-      `${label}: response was not valid JSON: ${content.slice(0, 200)}`,
-      { cause: err },
-    );
+    const result = await generateStructured(client, {
+      model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      responseFormat: {
+        name: listKey,
+        schema: z.object({ [listKey]: z.array(itemSchema) }),
+      },
+      maxTokens,
+      label: request.purpose,
+      api: "responses",
+      timeoutMs: llmConfig?.resolveTimeoutMs(300_000) ?? 300_000,
+      config: llmConfig,
+    });
+    onUsage?.(result.usage);
+    raw = result.raw;
+    parsed = result.parsed;
+  } catch (error) {
+    onUsage?.(usageFromException(error));
+    if (error instanceof StructuredGenerationError)
+      throw Object.assign(
+        new SimulationGenerationError(error.message, { cause: error }),
+        { usage: error.usage },
+      );
+    throw error;
   }
-
+  if (parsed === null) {
+    try {
+      parsed = JSON.parse(extractJsonFromResponse(raw));
+    } catch (error) {
+      throw new SimulationGenerationError(
+        `${label}: response was not valid JSON: ${raw.slice(0, 200)}`,
+        { cause: error },
+      );
+    }
+  }
   const list = Array.isArray(parsed)
     ? parsed
     : (parsed as Record<string, unknown> | null)?.[listKey];
-  if (!Array.isArray(list)) {
+  if (!Array.isArray(list))
     throw new SimulationGenerationError(
       `${label}: expected a JSON array or an object with '${listKey}'`,
     );
-  }
-
-  const items: T[] = [];
-  list.forEach((item, i) => {
-    const result = parseItem.safeParse(item);
-    if (result.success) {
-      items.push(result.data);
-    } else {
-      console.warn(
-        `${label}: dropping item ${i}: ${describeIssues(item, result.error)}`,
-      );
-    }
-  });
-  if (items.length === 0) {
-    throw new SimulationGenerationError(
-      `${label}: LLM returned no usable ${listKey}`,
-    );
-  }
-  return items;
-}
-
-function describeIssues(item: unknown, error: z.ZodError): string {
-  return error.issues
-    .map((issue) => {
-      const value = issue.path.reduce<unknown>(
-        (node, key) =>
-          node !== null && typeof node === "object"
-            ? (node as Record<PropertyKey, unknown>)[key]
-            : undefined,
-        item,
-      );
-      const where = issue.path.length > 0 ? issue.path.join(".") : "item";
-      return `${where} ${issue.message} (got ${JSON.stringify(value)})`;
-    })
-    .join("; ");
+  return list.filter((item, index) => {
+    const valid =
+      typeof item === "object" && item !== null && !Array.isArray(item);
+    if (!valid)
+      console.warn(`${label}: dropping non-object item at index ${index}`);
+    return valid;
+  }) as Record<string, unknown>[];
 }

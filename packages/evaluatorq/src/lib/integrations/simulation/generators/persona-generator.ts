@@ -5,17 +5,23 @@
  */
 
 import type OpenAI from "openai";
-import { z } from "zod/v4";
 
+import { tokenBudgetForItems } from "../../../common/structured-output.js";
+import {
+  addUsage,
+  type LLMCallConfig,
+  type Usage,
+} from "../../../contracts.js";
 import { createRouterClient } from "../client.js";
-import { resolveSimulationModel } from "../defaults.js";
+import { resolveSimLlmConfig, simRoleConfig } from "../config.js";
+import { PersonaSchema } from "../contract-schemas.js";
+import { resolveLLMMaxTokens } from "../defaults.js";
 import { withSimulationSpan } from "../tracing.js";
 import type { CommunicationStyle, Persona } from "../types.js";
 import { delimit } from "../utils/sanitize.js";
 import {
-  nonBlankString,
   requestJsonList,
-  tokenBudgetForItems,
+  SimulationGenerationError,
 } from "./structured-call.js";
 
 // Temperature settings for different generation modes
@@ -23,40 +29,12 @@ const TEMPERATURE_CREATIVE = 0.8;
 const TEMPERATURE_BALANCED = 0.7;
 
 const personaTokenBudget = (numPersonas: number) =>
-  tokenBudgetForItems(numPersonas, 600);
+  tokenBudgetForItems(numPersonas, {
+    perItem: 600,
+    minimum: resolveLLMMaxTokens(),
+  });
 
-const STYLES = [
-  "formal",
-  "casual",
-  "terse",
-  "verbose",
-] as const satisfies readonly CommunicationStyle[];
-
-const PERSONA_ITEM_SCHEMA = z.object({
-  name: z.string(),
-  patience: z.number(),
-  assertiveness: z.number(),
-  politeness: z.number(),
-  technical_level: z.number(),
-  communication_style: z.enum(STYLES),
-  background: z.string(),
-});
-
-// A trait clamped to [0, 1]; a numeric string counts as its number.
-const trait = z
-  .union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())])
-  .transform((value) => Math.max(0, Math.min(1, value)));
-
-// What a persona item must hold once the strict schema is not enforced.
-const PERSONA_PARSE_SCHEMA = z.object({
-  name: nonBlankString,
-  patience: trait,
-  assertiveness: trait,
-  politeness: trait,
-  technical_level: trait,
-  communication_style: z.enum(STYLES),
-  background: z.string(),
-}) satisfies z.ZodType<Persona>;
+const PERSONA_ITEM_SCHEMA = PersonaSchema;
 
 const PERSONA_GENERATOR_PROMPT = `You are an expert persona designer for AI agent testing. Create realistic, memorable user personas that feel like real people, not stereotypes.
 
@@ -112,6 +90,7 @@ Return a JSON array of persona objects.`;
  * Configuration for PersonaGenerator.
  */
 export interface PersonaGeneratorConfig {
+  llmConfig?: LLMCallConfig;
   model?: string;
   client?: OpenAI;
   apiKey?: string;
@@ -125,11 +104,59 @@ export interface PersonaGeneratorConfig {
  */
 export class PersonaGenerator {
   private model: string;
+  private readonly llmConfig: LLMCallConfig;
+  private usage: Usage | null = null;
+
+  getUsage(): Usage | null {
+    return this.usage ? { ...this.usage } : null;
+  }
+  resetUsage(): void {
+    this.usage = null;
+  }
+  private accumulate(usage: Usage | null): void {
+    if (usage) this.usage = this.usage ? addUsage(this.usage, usage) : usage;
+  }
   private client: OpenAI;
 
   constructor(config?: PersonaGeneratorConfig) {
-    this.model = config?.model ?? resolveSimulationModel();
-    this.client = config?.client ?? createRouterClient(config?.apiKey);
+    this.llmConfig = simRoleConfig(
+      resolveSimLlmConfig(config ?? {}, "PersonaGenerator"),
+      "sim.generator",
+    );
+    this.model = this.llmConfig.model;
+    this.client =
+      (this.llmConfig.client as OpenAI) ?? createRouterClient(config?.apiKey);
+  }
+
+  /**
+   * Convert raw LLM items into Persona objects, dropping unusable ones.
+   *
+   * @throws {SimulationGenerationError} If no usable persona remains
+   */
+  private static parsePersonas(items: Record<string, unknown>[]): Persona[] {
+    const personas: Persona[] = [];
+    for (const item of items) {
+      const parsed = PersonaSchema.safeParse(item);
+      if (!parsed.success) {
+        console.warn(
+          "PersonaGenerator: dropping invalid persona",
+          parsed.error,
+        );
+        continue;
+      }
+      const { emotional_arc, cultural_context, ...persona } = parsed.data;
+      personas.push({
+        ...persona,
+        ...(emotional_arc === null ? {} : { emotional_arc }),
+        ...(cultural_context === null ? {} : { cultural_context }),
+      });
+    }
+    if (personas.length === 0) {
+      throw new SimulationGenerationError(
+        "PersonaGenerator: LLM returned no usable personas",
+      );
+    }
+    return personas;
   }
 
   /**
@@ -168,19 +195,22 @@ Generate ${numPersonas} diverse personas for testing this agent.
 
 Return ONLY a JSON array, no other text.`;
 
-        const personas = await requestJsonList({
-          client: this.client,
-          model: this.model,
-          system: PERSONA_GENERATOR_PROMPT,
-          user: userPrompt,
-          temperature: TEMPERATURE_CREATIVE,
-          maxTokens: personaTokenBudget(numPersonas),
-          purpose: "persona_generation",
-          listKey: "personas",
-          itemSchema: PERSONA_ITEM_SCHEMA,
-          parseItem: PERSONA_PARSE_SCHEMA,
-          label: "PersonaGenerator",
-        });
+        const personas = PersonaGenerator.parsePersonas(
+          await requestJsonList({
+            llmConfig: this.llmConfig,
+            onUsage: (usage) => this.accumulate(usage),
+            client: this.client,
+            model: this.model,
+            system: PERSONA_GENERATOR_PROMPT,
+            user: userPrompt,
+            temperature: TEMPERATURE_CREATIVE,
+            maxTokens: personaTokenBudget(numPersonas),
+            purpose: "persona_generation",
+            listKey: "personas",
+            itemSchema: PERSONA_ITEM_SCHEMA,
+            label: "PersonaGenerator",
+          }),
+        );
 
         if (personas.length < numPersonas) {
           console.warn(
@@ -314,19 +344,22 @@ IMPORTANT:
 
 Return ONLY a JSON array, no other text.`;
 
-        let personas = await requestJsonList({
-          client: this.client,
-          model: this.model,
-          system: PERSONA_GENERATOR_PROMPT,
-          user: userPrompt,
-          temperature: TEMPERATURE_BALANCED,
-          maxTokens: personaTokenBudget(numPersonas),
-          purpose: "persona_generation_coverage",
-          listKey: "personas",
-          itemSchema: PERSONA_ITEM_SCHEMA,
-          parseItem: PERSONA_PARSE_SCHEMA,
-          label: "PersonaGenerator",
-        });
+        let personas = PersonaGenerator.parsePersonas(
+          await requestJsonList({
+            llmConfig: this.llmConfig,
+            onUsage: (usage) => this.accumulate(usage),
+            client: this.client,
+            model: this.model,
+            system: PERSONA_GENERATOR_PROMPT,
+            user: userPrompt,
+            temperature: TEMPERATURE_BALANCED,
+            maxTokens: personaTokenBudget(numPersonas),
+            purpose: "persona_generation_coverage",
+            listKey: "personas",
+            itemSchema: PERSONA_ITEM_SCHEMA,
+            label: "PersonaGenerator",
+          }),
+        );
 
         // Validate coverage and fill gaps if needed
         personas = this.ensureStyleCoverage(personas, styles);
@@ -367,7 +400,7 @@ Return ONLY a JSON array, no other text.`;
             ...p,
             communication_style: style,
           };
-          console.debug(
+          console.error(
             `Adjusted persona '${p.name}' to style '${style}' for coverage`,
           );
         }
@@ -402,7 +435,7 @@ Return ONLY a JSON array, no other text.`;
     if (!hasHigh(techVals)) gaps.push("high technical_level (>0.8)");
 
     if (gaps.length > 0) {
-      console.debug(`Trait coverage gaps: ${gaps.join(", ")}`);
+      console.error(`Trait coverage gaps: ${gaps.join(", ")}`);
     }
   }
 }

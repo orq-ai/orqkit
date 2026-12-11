@@ -3,6 +3,7 @@
  */
 
 import type { FirstMessageGenerator } from "../generators/first-message-generator.js";
+import { isRecoverableFirstMessageFailure } from "../generators/first-message-generator.js";
 import type {
   Datapoint,
   Persona,
@@ -23,18 +24,22 @@ const TIMED_OUT = Symbol("timed out");
 
 /** Stop waiting for `work` after `timeoutMs`. It cannot be cancelled, so it may keep running. */
 async function withinLimit<T>(
-  work: Promise<T>,
+  work: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
 ): Promise<T | typeof TIMED_OUT> {
   if (timeoutMs <= 0) {
-    return work;
+    return work(new AbortController().signal);
   }
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+    timer = setTimeout(() => {
+      resolve(TIMED_OUT);
+      controller.abort();
+    }, timeoutMs);
   });
   try {
-    return await Promise.race([work, limit]);
+    return await Promise.race([work(controller.signal), limit]);
   } finally {
     clearTimeout(timer);
   }
@@ -47,68 +52,43 @@ export type SimulationInput =
 
 /**
  * Run one conversation. Never throws: a failed first message fails this row
- * only, and the other rows keep going. Tokens spent on the first message count
- * toward the row's token_usage.
+ * only, and the other rows keep going.
  */
 export async function runSimulationInput(
   input: SimulationInput,
   runner: SimulationRunner,
   maxTurns: number,
-  createFirstMessages: () => FirstMessageGenerator,
+  getFirstMessages: () => FirstMessageGenerator,
   timeoutMs: number = SIMULATION_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<SimulationResult> {
   if ("datapoint" in input) {
     return runner.runWithTimeout(input.datapoint, maxTurns, timeoutMs);
   }
-  const { persona, scenario, firstMessage } = input;
-  if (firstMessage) {
-    return runner.runWithTimeout(
-      generateDatapoint(persona, scenario, firstMessage),
-      maxTurns,
-      timeoutMs,
-    );
-  }
-  const firstMessages = createFirstMessages();
-  const result = await runWithGeneratedFirstMessage(
-    persona,
-    scenario,
-    runner,
-    maxTurns,
-    firstMessages,
-    timeoutMs,
-  );
-  const usage = firstMessages.getUsage();
-  result.token_usage = {
-    prompt_tokens: result.token_usage.prompt_tokens + usage.prompt_tokens,
-    completion_tokens:
-      result.token_usage.completion_tokens + usage.completion_tokens,
-    total_tokens: result.token_usage.total_tokens + usage.total_tokens,
-  };
-  return result;
-}
 
-async function runWithGeneratedFirstMessage(
-  persona: Persona,
-  scenario: Scenario,
-  runner: SimulationRunner,
-  maxTurns: number,
-  firstMessages: FirstMessageGenerator,
-  timeoutMs: number,
-): Promise<SimulationResult> {
+  const { persona, scenario } = input;
   const startedAt = Date.now();
-  let firstMessage: string;
-  try {
-    const generated = await withinLimit(
-      firstMessages.generate(persona, scenario),
-      timeoutMs,
-    );
-    if (generated === TIMED_OUT) {
-      return timedOutResult(errorResult("", persona, scenario), timeoutMs);
+  let firstMessage = input.firstMessage;
+  if (!firstMessage) {
+    try {
+      const generated = await withinLimit(
+        (timeoutSignal) =>
+          getFirstMessages().generate(
+            persona,
+            scenario,
+            signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
+          ),
+        timeoutMs,
+      );
+      if (generated === TIMED_OUT) {
+        return timedOutResult(errorResult("", persona, scenario), timeoutMs);
+      }
+      firstMessage = generated;
+    } catch (err) {
+      if (!isRecoverableFirstMessageFailure(err)) throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      return errorResult(`First message failed: ${reason}`, persona, scenario);
     }
-    firstMessage = generated;
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return errorResult(`First message failed: ${reason}`, persona, scenario);
   }
 
   return runner.runWithTimeout(

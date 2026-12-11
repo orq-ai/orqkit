@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
+import { resolveOrqClient } from "../../src/lib/common/orq-client.js";
 import {
   resolveOrqHost,
   resolveSimulationHost,
@@ -42,9 +43,10 @@ describe("resolveOrqHost", () => {
     expect(resolveSimulationHost()).toBe("https://my.orq.ai");
   });
 
-  test("core ignores ROUTER_BASE_URL, even a proxy one", () => {
+  test("core ignores ROUTER_BASE_URL, even a proxy one", async () => {
     process.env.ROUTER_BASE_URL = "https://myproxy.example.com/openai";
     expect(resolveOrqHost()).toBe("https://my.orq.ai");
+    expect(await resolveOrqClient("test-key")).toBeDefined();
   });
 
   test.each([
