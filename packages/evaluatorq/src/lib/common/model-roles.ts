@@ -22,7 +22,7 @@ const BUILTIN: Record<Role, string> = {
   embedding: DEFAULT_EMBEDDING_MODEL,
 };
 
-const ROLE_ENV: Record<Role, string> = {
+export const ROLE_ENV: Readonly<Record<Role, string>> = {
   fast: "EVALUATORQ_FAST_MODEL",
   smart: "EVALUATORQ_SMART_MODEL",
   classifier: "EVALUATORQ_CLASSIFIER_MODEL",
@@ -252,6 +252,10 @@ export function roleModel(
 
 export function roleSource(role: Role, task?: string | null): ModelSource {
   return resolve(role, task).source;
+}
+
+export function rolesResolvingTo(model: string): Role[] {
+  return ROLES.filter((role) => resolve(role).model === model);
 }
 
 export function taskOverride(

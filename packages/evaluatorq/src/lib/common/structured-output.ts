@@ -28,6 +28,7 @@ import {
   LengthFinishReasonError,
   type NamedSchema,
 } from "./llm-call.js";
+import { isAnthropicClient } from "./llm-client.js";
 import { priceUsage } from "./model-catalogue.js";
 import {
   firstResponsesRefusal,
@@ -614,6 +615,12 @@ async function legForcedTool<S extends z.ZodObject>(
   if (extraKwargs && ("tools" in extraKwargs || "tool_choice" in extraKwargs)) {
     console.error(
       `${label}: caller supplied tools, skipping the forced tool call leg`,
+    );
+    return emptyResult();
+  }
+  if (isAnthropicClient(call.client)) {
+    console.error(
+      `${label}: Anthropic clients cannot force a tool call, skipping the forced tool call leg`,
     );
     return emptyResult();
   }

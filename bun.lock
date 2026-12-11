@@ -55,6 +55,7 @@
         "zod": "^3.25.28",
       },
       "devDependencies": {
+        "@anthropic-ai/sdk": "^0.60.0",
         "@langchain/core": "^1.0.0",
         "@langchain/langgraph": "^1.0.0",
         "@opentelemetry/api": "^1.9.0",
@@ -70,6 +71,7 @@
         "vega-lite": "^6.4.3",
       },
       "peerDependencies": {
+        "@anthropic-ai/sdk": ">=0.60.0",
         "@langchain/core": ">=1.0.0",
         "@langchain/langgraph": ">=1.0.0",
         "@opentelemetry/api": "^1.9.0",
@@ -86,6 +88,7 @@
         "vega-lite": "^6.4.0",
       },
       "optionalPeers": [
+        "@anthropic-ai/sdk",
         "@langchain/core",
         "@langchain/langgraph",
         "@opentelemetry/api",
