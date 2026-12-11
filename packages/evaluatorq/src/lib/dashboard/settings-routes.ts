@@ -132,6 +132,7 @@ export async function settingsConfig(
   for (const [label, name] of [
     ["ORQ API key", "ORQ_API_KEY"],
     ["OpenAI API key", "OPENAI_API_KEY"],
+    ["Anthropic API key", "ANTHROPIC_API_KEY"],
   ] as const)
     config.push([label, env.get(name)?.value || "not set"]);
   const host = await resolveBaseUrl();
