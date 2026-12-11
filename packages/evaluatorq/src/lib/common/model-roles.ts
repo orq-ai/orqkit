@@ -15,7 +15,7 @@ import {
 import { envText } from "./env-config.js";
 import { isRecord } from "./records.js";
 
-const BUILTIN: Record<Role, string> = {
+export const BUILTIN: Readonly<Record<Role, string>> = {
   fast: DEFAULT_FAST_MODEL,
   smart: DEFAULT_SMART_MODEL,
   classifier: DEFAULT_CLASSIFIER_MODEL,
