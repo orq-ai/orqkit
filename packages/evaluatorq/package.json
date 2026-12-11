@@ -145,6 +145,12 @@
       "import": "./dist/lib/integrations/python-frameworks/index.js",
       "default": "./dist/lib/integrations/python-frameworks/index.js"
     },
+    "./cli": {
+      "development": "./src/lib/cli/index.ts",
+      "types": "./dist/lib/cli/index.d.ts",
+      "import": "./dist/lib/cli/index.js",
+      "default": "./dist/lib/cli/index.js"
+    },
     "./backends": {
       "development": "./src/lib/backends/index.ts",
       "types": "./dist/lib/backends/index.d.ts",

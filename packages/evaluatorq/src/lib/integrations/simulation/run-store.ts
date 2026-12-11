@@ -2,7 +2,7 @@ import { mkdir, open, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { writeAtomic } from "../../common/private-files.js";
 import { camelToSnake, toPythonKeys } from "../../common/python-json.js";
@@ -137,10 +137,17 @@ function messageInput(raw: unknown): unknown {
     );
   return message;
 }
+// contracts.ts is still on zod v3; validate usage with it inside these v4 schemas.
+const StoredUsage = z.unknown().transform((value, ctx): Usage => {
+  const parsed = UsageSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  ctx.addIssue({ code: "custom", message: parsed.error.message });
+  return z.NEVER;
+});
 const TurnSchema = z.object({
   turn_number: z.number().int(),
   token_usage: z.unknown(),
-  usage: UsageSchema.nullish(),
+  usage: StoredUsage.nullish(),
   response_quality: z.number().nullish(),
   hallucination_risk: z.number().nullish(),
   tone_appropriateness: z.number().nullish(),
@@ -182,15 +189,15 @@ const ResultSchema = z.object({
   turn_count: z.number().int(),
   token_usage: z.unknown(),
   turn_metrics: z.array(z.unknown()),
-  metadata: z.record(z.unknown()).default(() => ({})),
-  criteria_results: z.record(z.boolean()).nullish(),
+  metadata: z.record(z.string(), z.unknown()).default(() => ({})),
+  criteria_results: z.record(z.string(), z.boolean()).nullish(),
   criteria_verified: z.boolean().nullish(),
   total_turns: z.number().int().nullish(),
   token_usage_known: z.boolean().default(true),
   thread_id: z.string().nullish(),
   response_traces: z.array(z.unknown()).default(() => []),
-  evaluator_details: z.record(z.unknown()).default(() => ({})),
-  usage: UsageSchema.nullish(),
+  evaluator_details: z.record(z.string(), z.unknown()).default(() => ({})),
+  usage: StoredUsage.nullish(),
 });
 export type StoredSimulationResult = Omit<SimulationResult, "messages"> & {
   messages: Message[];
@@ -222,7 +229,7 @@ export function parseSimulationResult(raw: unknown): StoredSimulationResult {
     }),
   };
 }
-const RunSchema = z.object({
+export const SimulationRunSchema = z.object({
   runName: z.string(),
   createdAt: z.preprocess((value) => {
     try {
@@ -265,7 +272,7 @@ const RunSchema = z.object({
   recommendations: z.array(z.unknown()).nullable().default(null),
   appliedSuggestions: z.array(z.string()).default(() => []),
 });
-const RUN_KEYS = Object.keys(RunSchema.shape);
+const RUN_KEYS = Object.keys(SimulationRunSchema.shape);
 export interface SimulationRunInput {
   runName: string;
   createdAt: Date | string;
@@ -380,7 +387,7 @@ export class SimulationRun implements SimulationRunInput {
     const raw = aliases(input, RUN_KEYS);
     if (raw.createdAt instanceof Date)
       raw.createdAt = raw.createdAt.toISOString();
-    const parsed = RunSchema.parse(raw);
+    const parsed = SimulationRunSchema.parse(raw);
     Object.assign(this, parsed, {
       results: parsed.results.map(parseSimulationResult),
       datapoints: parsed.datapoints?.map(parseSavedDatapoint) ?? null,
@@ -536,7 +543,7 @@ export async function loadSimulationReplay(
   });
   if (payload.pipeline !== undefined && payload.pipeline !== null)
     throw new ReplayError(
-      `${basename(path)} is a red team run, not a simulation run. Replay it with: eq redteam run --from-run ${basename(path)} --target <target>`,
+      `${basename(path)} is a red team run, not a simulation run. Replay it with: orq redteam run --from-run ${basename(path)} --target <target>`,
     );
   if (!Array.isArray(payload.datapoints) || !payload.datapoints.length)
     throw new ReplayError(

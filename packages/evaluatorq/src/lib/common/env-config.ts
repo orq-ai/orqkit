@@ -119,7 +119,7 @@ const ROWS: readonly EnvVar[] = [
     "EQ_DEBUG",
     "raw",
     null,
-    "Any non-empty value shows full CLI tracebacks.",
+    "Any non-empty value shows full CLI stack traces.",
   ),
   row(
     "EVALUATORQ_LOG_LEVEL",
@@ -172,7 +172,7 @@ const ROWS: readonly EnvVar[] = [
     "ORQ_DEBUG",
     "raw",
     null,
-    "Any non-empty value prints tracing diagnostics.",
+    "Any non-empty value prints tracing diagnostics, CLI progress and full CLI tracebacks.",
   ),
   row(
     "OTEL_EXPORTER_OTLP_ENDPOINT",

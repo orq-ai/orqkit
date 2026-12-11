@@ -40,6 +40,7 @@ let cliRoles: Partial<Record<Role, string>> = {};
 let cliOverrides: Record<string, string> = {};
 const warnedLegacy = new Set<string>();
 const warnedDefault = new Set<Role>();
+let defaultWarningMuted = false;
 
 type RoleFlags = Partial<Record<Role, string | null | undefined>>;
 
@@ -241,13 +242,27 @@ export function roleModel(
   options: { task?: string | null } = {},
 ): string {
   const { model, source } = resolve(role, options.task);
-  if (source === "default" && !warnedDefault.has(role)) {
+  if (
+    source === "default" &&
+    !defaultWarningMuted &&
+    !warnedDefault.has(role)
+  ) {
     warnedDefault.add(role);
     console.warn(
       `No ${role} model configured; using the built-in ${model}. Set ${ROLE_ENV[role]} or pass a model to choose one.`,
     );
   }
   return model;
+}
+
+/** Resolve models without the built-in default warning, for config built at import time. */
+export function withoutDefaultWarning<T>(build: () => T): T {
+  defaultWarningMuted = true;
+  try {
+    return build();
+  } finally {
+    defaultWarningMuted = false;
+  }
 }
 
 export function roleSource(role: Role, task?: string | null): ModelSource {

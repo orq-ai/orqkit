@@ -113,6 +113,8 @@ export interface FirstMessageGeneratorConfig {
   model?: string;
   client?: OpenAI;
   apiKey?: string;
+  /** Receives progress messages; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 /**
@@ -131,7 +133,10 @@ export class FirstMessageGenerator {
   private readonly llmConfig: LLMCallConfig;
   private client: OpenAI;
 
+  private readonly log: (message: string) => void;
+
   constructor(config?: FirstMessageGeneratorConfig) {
+    this.log = config?.log ?? (() => {});
     this.llmConfig = simRoleConfig(
       resolveSimLlmConfig(config ?? {}, "FirstMessageGenerator"),
       "sim.generator",
@@ -255,7 +260,7 @@ Keep it natural - this is how they would actually open a conversation.`;
             .trim()
             .replace(/^["']|["']$/g, "");
           if (firstResponsesRefusal(response) === null && message) {
-            console.error(
+            this.log(
               `Generated first message: ${message.substring(0, 100)}...`,
             );
             return message;
