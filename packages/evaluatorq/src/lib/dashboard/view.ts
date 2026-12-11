@@ -900,6 +900,74 @@ export function reportActions(rid: string): string {
   return `<a class="btn-secondary" href="/r/${esc(rid)}/export.html">${DOWNLOAD_ICON} Export</a>`;
 }
 
+export type ModelGroups = Readonly<Record<string, readonly string[]>>;
+
+export function modelControl(
+  name: string,
+  value: string,
+  groups: ModelGroups,
+  options: { label: string; note?: string; default?: string },
+): string {
+  const { label, note = "" } = options;
+  const dflt = options.default ? `${options.default} (default)` : "";
+  const noteHtml = note
+    ? `<span class="settings-auth-hint">${esc(note)}</span>`
+    : "";
+  const entries = Object.entries(groups);
+  if (entries.length === 0) {
+    const hint = dflt ? `placeholder="${esc(dflt)}"` : "required";
+    return `<input id="${esc(name)}" name="${esc(name)}" type="text" value="${esc(value)}" ${hint}>${noteHtml}`;
+  }
+  const known = !value || entries.some(([, ids]) => ids.includes(value));
+  const useDefault =
+    `<button type="button" class="model-option${value ? "" : " is-selected"}" data-model=""` +
+    ` aria-pressed="${value ? "false" : "true"}">Use default</button>`;
+  const items: string[] = dflt ? [useDefault] : [];
+  const subs: string[] = [];
+  const all: Array<[string, readonly string[]]> = [...entries, ["Custom…", []]];
+  all.forEach(([provider, ids], index) => {
+    const key = `${name}-${index}`;
+    const chosen = ids.length ? ids.includes(value) : Boolean(value) && !known;
+    items.push(
+      `<button type="button" class="facet-item" data-facet="${esc(key)}" aria-haspopup="true" aria-expanded="false">` +
+        `<span>${esc(provider)}</span>${chosen ? "<span class=count>✓</span>" : ""}` +
+        '<span class="chev" aria-hidden="true">&rsaquo;</span></button>',
+    );
+    let body: string;
+    if (ids.length) {
+      const prefix = `${provider}/`;
+      const opts = ids
+        .map((model) => {
+          const on = model === value;
+          const shown = model.startsWith(prefix)
+            ? model.slice(prefix.length)
+            : model;
+          return (
+            `<button type="button" class="model-option${on ? " is-selected" : ""}" data-model="${esc(model)}"` +
+            ` aria-pressed="${on ? "true" : "false"}">${esc(shown)}</button>`
+          );
+        })
+        .join("");
+      body =
+        `<input class="facet-search" type="search" placeholder="Search models" aria-label="Search ${esc(provider)} models" autocomplete="off">` +
+        `<div class="facet-values">${opts}</div>` +
+        '<p class="facet-no-results" hidden>No matching models.</p>';
+    } else {
+      body =
+        `<input class="model-custom" type="text" value="${known ? "" : esc(value)}" ` +
+        `placeholder="provider/model" aria-label="${esc(label)} (custom)">`;
+    }
+    subs.push(
+      `<div class="facet-sub" data-facet-sub="${esc(key)}" hidden><div class="hd">${esc(provider)}</div>${body}</div>`,
+    );
+  });
+  return (
+    `<span class="model-pick"><input type="hidden" name="${esc(name)}" value="${esc(value)}">` +
+    `<button type="button" id="${esc(name)}" class="model-pick-btn" data-default="${esc(dflt)}" aria-haspopup="true" aria-expanded="false">${esc(value || dflt || "Choose a model")}</button>` +
+    `<div class="finder-facets"><div class="facet-list">${items.join("")}</div>${subs.join("")}</div></span>${noteHtml}`
+  );
+}
+
 const BACK_TO_REPORTS = '<p><a href="/">Back to reports</a></p>';
 
 export function reportNotFound(rid: string): string {
