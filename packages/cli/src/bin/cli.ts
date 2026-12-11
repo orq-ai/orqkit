@@ -26,6 +26,7 @@ import {
   runSimUploadDataset,
   runSimValidate,
 } from "../commands/sim.js";
+import { reportUnexpectedError } from "../lib/cli-errors.js";
 
 const program = new Command();
 
@@ -590,4 +591,4 @@ codingAgent
   )
   .action(runCodingAgentBuildImage);
 
-program.parse(process.argv);
+program.parseAsync(process.argv).catch(reportUnexpectedError);

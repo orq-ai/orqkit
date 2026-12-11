@@ -109,6 +109,12 @@ const ROWS: readonly EnvVar[] = [
   }),
   row("EVALUATORQ_DIR", "raw", null, "Run store directory; empty is unset."),
   row(
+    "EQ_DEBUG",
+    "raw",
+    null,
+    "Any non-empty value shows full CLI stack traces.",
+  ),
+  row(
     "EVALUATORQ_LOG_LEVEL",
     "raw",
     "INFO",
