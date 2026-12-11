@@ -148,6 +148,8 @@ const AUTHENTICATION_ERROR =
   /missing api key|authentication required|unauthori[sz]ed|not authenticated|not signed in|sign-in needs attention|expired or was revoked|invalid refresh token|run\s+['"]?orq auth login['"]?/i;
 const SETUP_ERROR =
   /orq cli is not installed|install it and sign in before using cli oauth/i;
+const SIGNED_OUT =
+  /expired or was revoked|invalid refresh token|run 'orq auth login'/i;
 
 export function safeError(value: string): string {
   return value
@@ -675,4 +677,99 @@ export async function oauthSubject(serverUrl: string): Promise<OAuthSubject> {
     workspace: pick("workspace") as string | null,
     project: pick("project") as string | null,
   };
+}
+
+export type SessionStatus = "valid" | "signed-out" | "unknown" | "unreadable";
+const UNREADABLE = new Set(["invalid", "unreadable"]);
+
+export interface OAuthSession {
+  server: string;
+  host: string;
+  user: string | null;
+  workspace: string | null;
+  status: SessionStatus;
+  active: boolean;
+}
+
+async function sessionStatus(
+  binary: string,
+  serverUrl: string,
+  timeoutMs: number,
+): Promise<SessionStatus> {
+  let result: ProcessResult;
+  try {
+    result = await whoami(binary, serverUrl, timeoutMs);
+  } catch {
+    return "unknown";
+  }
+  if (result.returncode === 0) {
+    try {
+      const data: unknown = JSON.parse(result.stdout);
+      return isRecord(data) && data.authenticated ? "valid" : "signed-out";
+    } catch {
+      return "unknown";
+    }
+  }
+  return SIGNED_OUT.test(result.stderr) ? "signed-out" : "unknown";
+}
+
+export async function listOauthSessions(
+  timeoutSeconds = 5,
+): Promise<OAuthSession[]> {
+  const binary = cliProcess.which("orq");
+  if (!binary) return [];
+  const timeoutMs = timeoutSeconds * 1000;
+  let listing: unknown;
+  let returncode = 0;
+  try {
+    const result = await cliProcess.runAsync(
+      [binary, "--no-input", "--output-format", "json", "auth", "sessions"],
+      { env: oauthEnv(), timeoutMs },
+    );
+    returncode = result.returncode;
+    listing = returncode === 0 ? JSON.parse(result.stdout) : null;
+  } catch (error) {
+    console.warn(`Could not list Orq CLI OAuth sessions: ${String(error)}`);
+    return [];
+  }
+  const raw = isRecord(listing) ? listing.sessions : null;
+  if (!Array.isArray(raw)) {
+    console.warn(`Could not list Orq CLI OAuth sessions (exit ${returncode})`);
+    return [];
+  }
+  const nonEmpty = (v: unknown): v is string =>
+    typeof v === "string" && v.length > 0;
+  const rows = raw.filter(
+    (row): row is Record<string, string> =>
+      isRecord(row) &&
+      nonEmpty(row.host) &&
+      typeof row.status === "string" &&
+      (UNREADABLE.has(row.status) || nonEmpty(row.server)),
+  );
+  const servers = new Set(
+    rows
+      .filter((row) => !UNREADABLE.has(row.status) && row.status !== "ok")
+      .map((row) => row.server),
+  );
+  const checked = new Map(
+    await Promise.all(
+      [...servers].map(
+        async (server) =>
+          [server, await sessionStatus(binary, server, timeoutMs)] as const,
+      ),
+    ),
+  );
+  return rows.map((row) => {
+    const unreadable = UNREADABLE.has(row.status);
+    return {
+      server: unreadable ? "" : row.server,
+      host: row.host,
+      user: nonEmpty(row.user) ? row.user : null,
+      workspace: nonEmpty(row.workspace) ? row.workspace : null,
+      status: unreadable
+        ? "unreadable"
+        : (checked.get(row.server as string) ?? "valid"),
+      active: Boolean((row as Record<string, unknown>).active),
+    };
+  });
 }

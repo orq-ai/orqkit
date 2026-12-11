@@ -1,6 +1,16 @@
 import { createHash } from "node:crypto";
 
 import type { ReportCard } from "../common/dashboard/library.js";
+import { DEFAULT_ORQ_BASE_URL } from "../common/env-config.js";
+import {
+  BUILTIN,
+  ROLE_ENV,
+  type Role,
+  roleModel,
+  roleSource,
+  TASKS,
+  taskOverride,
+} from "../common/model-roles.js";
 import {
   esc,
   type KpiCard,
@@ -20,6 +30,11 @@ import {
 } from "../common/reports/number-format.js";
 import { durationSeconds, type RunManifest } from "../contracts.js";
 import { TURN_METRICS } from "../integrations/simulation/metrics.js";
+import {
+  DEFAULT_TRACE_INPUT_CHARS,
+  MAX_TRACE_INPUT_CHARS,
+  MIN_TRACE_INPUT_CHARS,
+} from "../trace-finder/settings.js";
 import type {
   Landing,
   RedTeamOverview,
@@ -28,6 +43,8 @@ import type {
   SimOverview,
   SimRunRow,
 } from "./metrics.js";
+import type { OAuthScopes } from "./orq-scope.js";
+import { csrfField } from "./security.js";
 import { assetVersion } from "./static-assets.js";
 
 export const SURFACE_LABELS: Readonly<Record<string, string>> = {
@@ -900,6 +917,33 @@ export function reportActions(rid: string): string {
   return `<a class="btn-secondary" href="/r/${esc(rid)}/export.html">${DOWNLOAD_ICON} Export</a>`;
 }
 
+export const MODEL_FIELDS: Readonly<Record<string, readonly [string, string]>> =
+  {
+    fast_model: ["Fast model", "Trace search, simulated users"],
+    smart_model: [
+      "Smart model",
+      "Attack generation, judges, Insights summaries, apply-recommendations",
+    ],
+    classifier_model: ["Classifier model", "Ask AI, Insights labels, signals"],
+    embedding_model: ["Embedding model", "Insights maps"],
+  };
+
+export function modelFieldRole(name: string): Role {
+  return name.replace(/_model$/, "") as Role;
+}
+
+export function modelFieldSource(name: string): [string, string] {
+  const role = modelFieldRole(name);
+  const source = roleSource(role);
+  if (source === "flag") {
+    return [roleModel(role), `Set by --${role}-model`];
+  }
+  if (source === "env") {
+    return [roleModel(role), `Set by ${ROLE_ENV[role]}`];
+  }
+  return ["", ""];
+}
+
 export type ModelGroups = Readonly<Record<string, readonly string[]>>;
 
 export function modelControl(
@@ -967,6 +1011,614 @@ export function modelControl(
     `<div class="finder-facets"><div class="facet-list">${items.join("")}</div>${subs.join("")}</div></span>${noteHtml}`
   );
 }
+
+export function settingsModelControl(
+  name: string,
+  value: string,
+  groups: ModelGroups,
+  note = "",
+): string {
+  return modelControl(name, value, groups, {
+    label: MODEL_FIELDS[name][0],
+    note,
+    default: BUILTIN[modelFieldRole(name)],
+  });
+}
+
+const OAUTH_BADGES: Readonly<Record<string, [string, string]>> = {
+  valid: ["passed", "Valid"],
+  "signed-out": ["failed", "Signed out"],
+  unknown: ["cancelled", "Couldn't check"],
+  unreadable: ["failed", "Unreadable"],
+};
+
+function pickRow(title: string, note = "", badge?: [string, string]): string {
+  const noteHtml = note ? `<span class="config-note">${esc(note)}</span>` : "";
+  const badgeHtml = badge
+    ? `<span class="status-badge ${badge[0]}"><span class="dot"></span>${esc(badge[1])}</span>`
+    : "";
+  return `<span class="rich-pick-id"><strong>${esc(title)}</strong>${noteHtml}</span>${badgeHtml}`;
+}
+
+const stripSlash = (text: string): string => text.replace(/\/+$/, "");
+
+function richPick(
+  name: string,
+  value: string,
+  options: ReadonlyArray<readonly [string, string]>,
+  opts: {
+    disabled?: readonly string[];
+    current?: string;
+    describedby?: string;
+    compact?: boolean;
+    filterable?: boolean;
+  } = {},
+): string {
+  const {
+    disabled = [],
+    current = "",
+    describedby = "",
+    compact = false,
+    filterable = false,
+  } = opts;
+  const match = value
+    ? options.find(([option]) => stripSlash(option) === stripSlash(value))
+    : undefined;
+  const selected = match ? match[1] : current;
+  const buttons = options
+    .map(([option, row]) => {
+      const on = row === selected;
+      return (
+        `<button type="button" class="model-option${on ? " is-selected" : ""}" data-model="${esc(option)}"` +
+        ` data-rich aria-pressed="${on ? "true" : "false"}">${row}</button>`
+      );
+    })
+    .join("");
+  const rowsOff = disabled
+    .map(
+      (row) =>
+        `<div class="rich-pick-disabled" aria-disabled="true">${row}</div>`,
+    )
+    .join("");
+  const described = describedby
+    ? ` aria-describedby="${esc(describedby)}"`
+    : "";
+  const searchHtml = filterable
+    ? `<input class="facet-search" type="search" placeholder="Search" aria-label="Search ${esc(name.replaceAll("_", " "))} options" autocomplete="off">` +
+      '<div class="facet-values">'
+    : "";
+  const emptyHtml = filterable
+    ? '</div><p class="facet-no-results" hidden>No matches.</p>'
+    : "";
+  return (
+    `<span class="model-pick rich-pick${compact ? " rich-pick--compact" : ""}${filterable ? " rich-pick--filter" : ""}">` +
+    `<input type="hidden" name="${esc(name)}" value="${esc(value)}">` +
+    `<button type="button" id="${esc(name)}" class="model-pick-btn" aria-haspopup="true" aria-expanded="false"${described}>` +
+    `${selected}</button>` +
+    '<div class="finder-facets"><div class="facet-list">' +
+    `${searchHtml}${buttons}${rowsOff}${emptyHtml}` +
+    "</div></div></span>"
+  );
+}
+
+export interface OAuthSessionView {
+  server: string;
+  host: string;
+  user: string | null;
+  workspace: string | null;
+  status: string;
+}
+
+export function oauthSessionField(
+  value: string,
+  sessions: readonly OAuthSessionView[],
+): string {
+  if (sessions.length === 0) {
+    return (
+      '<label class="settings-auth-detail-label" for="orq_oauth_server">Orq server</label>' +
+      `<input id="orq_oauth_server" name="orq_oauth_server" type="url" value="${esc(value)}">`
+    );
+  }
+  const options: Array<[string, string]> = [];
+  if (sessions.every((s) => stripSlash(s.server) !== stripSlash(value))) {
+    options.push([
+      value,
+      pickRow(value, "No saved login on this server", ["failed", "No login"]),
+    ]);
+  }
+  const disabled = sessions
+    .filter((s) => s.status === "unreadable")
+    .map((s) =>
+      pickRow(
+        s.host,
+        `Run orq auth login for ${s.host}`,
+        OAUTH_BADGES.unreadable,
+      ),
+    );
+  for (const s of sessions) {
+    if (s.status !== "unreadable") {
+      const account = [s.user, s.workspace].filter(Boolean).join(" · ");
+      options.push([
+        s.server,
+        pickRow(s.host, account, OAUTH_BADGES[s.status]),
+      ]);
+    }
+  }
+  return (
+    '<label class="settings-auth-detail-label" for="orq_oauth_server">CLI session</label>' +
+    richPick("orq_oauth_server", value, options, { disabled })
+  );
+}
+
+export function oauthScopeField(
+  scope: OAuthScopes,
+  workspace: string,
+  projectId: string,
+): string {
+  if (scope.error && scope.workspaces.length === 0) {
+    return (
+      `<p class="settings-error">${esc(scope.error)}</p>` +
+      `<input type="hidden" name="orq_workspace" value="${esc(workspace)}">` +
+      `<input type="hidden" name="orq_project_id" value="${esc(projectId)}">`
+    );
+  }
+  if (scope.workspaces.length === 0) {
+    return '<p class="settings-auth-hint">No workspaces available for this CLI session.</p>';
+  }
+  const workspaceIds = new Map(scope.workspaces.map((w) => [w.key, w.id]));
+  const ws = workspaceIds.has(workspace) ? workspace : "";
+  const selectedId = workspaceIds.get(ws);
+  const workspaces = scope.workspaces.map(
+    (w) => [w.key, pickRow(w.key)] as [string, string],
+  );
+  const projects: Array<[string, string]> = [["", pickRow("All projects")]];
+  for (const p of scope.projects) {
+    if (p.workspaceId === selectedId) {
+      projects.push([p.id, pickRow(p.name, p.id)]);
+    }
+  }
+  let project = projectId;
+  if (!scope.error && !projects.some(([option]) => option === project)) {
+    project = "";
+  }
+  const projectCurrent =
+    scope.error && project ? pickRow(project) : projects[0][1];
+  const errorHtml = scope.error
+    ? `<span class="settings-error" role="alert">${esc(scope.error)}</span>`
+    : "";
+  const placeholder =
+    '<span class="rich-pick-placeholder">Choose a workspace</span>';
+  return (
+    '<label class="settings-auth-detail-label" for="orq_workspace">Workspace</label>' +
+    richPick("orq_workspace", ws, workspaces, {
+      current: placeholder,
+      filterable: true,
+    }) +
+    '<label class="settings-auth-detail-label" for="orq_project_id">Project</label>' +
+    richPick("orq_project_id", project, projects, {
+      current: projectCurrent,
+      filterable: true,
+    }) +
+    errorHtml
+  );
+}
+
+export interface CliProfileView {
+  name: string;
+  server: string | null;
+  apiKey: string;
+}
+
+export function profileField(
+  chosen: string,
+  profiles: readonly CliProfileView[],
+  describedby = "",
+): string {
+  const options: Array<[string, string]> = [];
+  const disabled: string[] = [];
+  let current = '<span class="rich-pick-placeholder">Choose a profile</span>';
+  if (chosen && profiles.every((p) => p.name !== chosen)) {
+    current = pickRow(chosen, "Not in the Orq CLI any more", [
+      "failed",
+      "Unavailable",
+    ]);
+    disabled.push(current);
+  }
+  for (const p of profiles) {
+    const server = p.server || "Default Orq server";
+    if (p.apiKey.includes("*")) {
+      const row = pickRow(p.name, server, ["failed", "Key hidden"]);
+      disabled.push(row);
+      if (p.name === chosen) {
+        current = row;
+      }
+    } else {
+      options.push([p.name, pickRow(p.name, server)]);
+    }
+  }
+  return richPick("orq_profile", chosen, options, {
+    disabled,
+    current,
+    describedby,
+    compact: true,
+  });
+}
+
+export const MODEL_FIELD_TRIGGER =
+  "load, change[['orq_auth_method','orq_profile','orq_oauth_server'].includes(target.name)] " +
+  "from:closest form delay:10ms";
+
+function modelFieldInclude(name: string): string {
+  return (
+    `#${name}-field input[name=${name}], input[name=orq_auth_method]:checked, ` +
+    "input[name=orq_profile], input[name=orq_oauth_server]"
+  );
+}
+
+function urlencode(params: Readonly<Record<string, string>>): string {
+  return Object.entries(params)
+    .map(([k, v]) => {
+      const enc = (t: string) =>
+        encodeURIComponent(t)
+          .replace(
+            /[!'()*]/g,
+            (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+          )
+          .replace(/%20/g, "+");
+      return `${enc(k)}=${enc(v)}`;
+    })
+    .join("&");
+}
+
+/** Settings values keyed by the Python snake_case field names. */
+export type SettingsValues = Readonly<Record<string, unknown>>;
+
+export function settingsBody(
+  config: ReadonlyArray<readonly [string, string | readonly string[]]>,
+  settings: SettingsValues,
+  options: {
+    errors?: Readonly<Record<string, string>>;
+    saved?: boolean;
+    preview?: boolean;
+    profiles?: readonly CliProfileView[];
+  } = {},
+): string {
+  const {
+    errors = {},
+    saved = false,
+    preview = false,
+    profiles = [],
+  } = options;
+  const settingValue = (name: string): string => {
+    const value = settings[name];
+    return value === null || value === undefined ? "" : String(value);
+  };
+
+  const fieldRows: string[] = [];
+  for (const [name, [label, hint]] of Object.entries(MODEL_FIELDS)) {
+    const error = errors[name];
+    const errorHtml = error
+      ? `<span class="settings-error">${esc(error)}</span>`
+      : "";
+    const [pinned, note] = modelFieldSource(name);
+    const control =
+      `<span class="settings-model-field" id="${esc(name)}-field" hx-get="/settings/models?field=${esc(name)}" ` +
+      `hx-trigger="${esc(MODEL_FIELD_TRIGGER)}" hx-include="${esc(modelFieldInclude(name))}" ` +
+      `hx-swap="innerHTML">${settingsModelControl(name, pinned || settingValue(name), {}, note)}</span>`;
+    fieldRows.push(
+      `<div class="config-row settings-field"><label class="config-key" for="${esc(name)}">${esc(label)}</label>` +
+        `<span class="config-val">${control}${errorHtml}<span class="settings-auth-hint">${esc(hint)}</span></span></div>`,
+    );
+  }
+  const traceInputError = errors.trace_input_chars;
+  const traceInputErrorHtml = traceInputError
+    ? `<span class="settings-error" role="alert">${esc(traceInputError)}</span>`
+    : "";
+  fieldRows.push(
+    '<div class="config-row settings-field"><label class="config-key" for="trace_input_chars">' +
+      'Model input cap</label><span class="config-val">' +
+      `<input id="trace_input_chars" name="trace_input_chars" type="number" min="${MIN_TRACE_INPUT_CHARS}" ` +
+      `max="${MAX_TRACE_INPUT_CHARS}" step="1" ` +
+      `value="${esc(settingValue("trace_input_chars") || String(DEFAULT_TRACE_INPUT_CHARS))}">` +
+      `${traceInputErrorHtml}<span class="settings-auth-hint">Maximum characters sent to model requests, ` +
+      "after scrubbing and before model-specific compression. Stored trace data is unchanged.</span>" +
+      "</span></div>",
+  );
+  const pinnedTasks: Array<[string, { model: string; label: string }]> = [];
+  for (const task of Object.keys(TASKS)) {
+    const found = taskOverride(task);
+    if (found) {
+      pinnedTasks.push([task, found]);
+    }
+  }
+  if (pinnedTasks.length) {
+    const lines = pinnedTasks
+      .map(
+        ([task, { model, label }]) =>
+          `<span class="config-val-item">${esc(task)} → ${esc(model)} (${esc(label)})</span>`,
+      )
+      .join("");
+    fieldRows.push(
+      '<div class="config-row"><span class="config-key">Task overrides</span>' +
+        `<span class="config-val">${lines}<span class="settings-auth-hint">Set with --model-override or in the settings file.</span></span></div>`,
+    );
+  }
+  const selectOptions = (
+    current: string,
+    pairs: ReadonlyArray<readonly [string, string]>,
+  ): string =>
+    pairs
+      .map(
+        ([value, label]) =>
+          `<option value="${value}"${value === current ? " selected" : ""}>${label}</option>`,
+      )
+      .join("");
+  const modeOptions = selectOptions(
+    settingValue("ask_ai_mode") || "immediate",
+    [
+      ["immediate", "Just proceed"],
+      ["review", "Review first"],
+    ],
+  );
+  fieldRows.push(
+    '<div class="config-row settings-field"><label class="config-key" for="ask_ai_mode">Ask AI on traces</label>' +
+      `<span class="config-val"><span class="settings-select"><select id="ask_ai_mode" name="ask_ai_mode">${modeOptions}</select></span></span></div>`,
+  );
+  const filterOptions = selectOptions(
+    settingValue("filter_selection") || "llm+jev",
+    [
+      ["llm+jev", "LLM + Jev"],
+      ["llm", "LLM only"],
+    ],
+  );
+  fieldRows.push(
+    '<div class="config-row settings-field"><label class="config-key" for="filter_selection">Trace filters</label>' +
+      `<span class="config-val"><span class="settings-select"><select id="filter_selection" name="filter_selection">${filterOptions}</select></span>` +
+      '<span class="settings-auth-hint">Choose how natural-language trace metadata filters are selected.</span></span></div>',
+  );
+  let toastText = "";
+  if (preview) {
+    toastText = "Profile preview. Change a setting to save it.";
+  } else if (saved) {
+    toastText = "Settings saved";
+  }
+  const toastHtml =
+    `<div id="settings-toast" class="settings-toast${toastText ? " show" : ""}" role="status" aria-live="polite">` +
+    `${toastText}</div>`;
+  const formError =
+    "form" in errors
+      ? `<p class="settings-error" role="alert">${esc(errors.form)}</p>`
+      : "";
+  const chosen = settingValue("orq_profile");
+  const method =
+    settingValue("orq_auth_method") || (chosen ? "cli_profile" : "environment");
+  const profileError = errors.orq_profile;
+  const profileErrorHtml = profileError
+    ? `<span id="orq_profile_error" class="settings-error">${esc(profileError)}</span>`
+    : "";
+  const keyError = errors.orq_api_key_entry;
+  const keyErrorHtml = keyError
+    ? `<span class="settings-error" role="alert">${esc(keyError)}</span>`
+    : "";
+  const savedKeyHint = settingValue("orq_api_key_ciphertext")
+    ? '<span class="settings-auth-hint">Leave blank to keep the saved API key.</span>'
+    : "";
+  const oauthServer = settingValue("orq_oauth_server") || DEFAULT_ORQ_BASE_URL;
+  const oauthControl =
+    `<span class="settings-oauth-field" hx-get="/settings/oauth-sessions?${esc(urlencode({ value: oauthServer }))}" ` +
+    'hx-trigger="load" hx-swap="outerHTML">' +
+    '<span class="settings-auth-detail-label">CLI session</span>' +
+    `<input type="hidden" name="orq_oauth_server" value="${esc(oauthServer)}">` +
+    '<span class="settings-auth-hint">Checking CLI sessions…</span></span>';
+  const oauthScope =
+    '<span class="settings-auth-scope" id="oauth-scope" hx-get="/settings/oauth-scope" ' +
+    "hx-trigger=\"load, change[['orq_oauth_server','orq_workspace'].includes(target.name)] " +
+    'from:closest form delay:10ms" ' +
+    'hx-include="input[name=orq_oauth_server], #oauth-scope [name=orq_workspace], ' +
+    '#oauth-scope [name=orq_project_id]" hx-swap="innerHTML">' +
+    `<input type="hidden" name="orq_workspace" value="${esc(settingValue("orq_workspace"))}">` +
+    `<input type="hidden" name="orq_project_id" value="${esc(settingValue("orq_project_id"))}">` +
+    '<span class="settings-auth-hint">Loading workspaces and projects…</span></span>';
+  const scopeError = errors.orq_workspace || errors.orq_project_id;
+  const scopeErrorHtml = scopeError
+    ? `<span class="settings-error" role="alert">${esc(scopeError)}</span>`
+    : "";
+  const cards: Array<[string, string, string, string]> = [
+    [
+      "environment",
+      "Environment",
+      "Use ORQ_API_KEY from the dashboard process.",
+      "",
+    ],
+    [
+      "cli_profile",
+      "CLI API-key profile",
+      "Reuse an API-key profile saved by the Orq CLI.",
+      '<label class="settings-auth-detail-label" for="orq_profile">CLI profile</label>' +
+        profileField(
+          chosen,
+          profiles,
+          profileError ? "orq_profile_error" : "",
+        ) +
+        profileErrorHtml,
+    ],
+    [
+      "cli_oauth",
+      "CLI OAuth",
+      "Use the current Orq CLI sign-in and let the CLI refresh its session.",
+      `${oauthControl}${oauthScope}${scopeErrorHtml}` +
+        '<span class="settings-auth-hint">Sign a session back in with ' +
+        "<code>orq auth login --server &lt;url&gt;</code>.</span>",
+    ],
+    [
+      "stored_api_key",
+      "Enter API key",
+      "Keep an encrypted copy in this dashboard's config file.",
+      '<label class="settings-auth-detail-label" for="orq_api_key_entry">API key</label>' +
+        '<input id="orq_api_key_entry" name="orq_api_key_entry" type="password" autocomplete="new-password" ' +
+        'placeholder="Paste API key">' +
+        `${savedKeyHint}${keyErrorHtml}` +
+        '<label class="settings-auth-detail-label" for="orq_stored_key_host">Orq server</label>' +
+        '<input id="orq_stored_key_host" name="orq_stored_key_host" type="url" ' +
+        `value="${esc(settingValue("orq_profile_host") || DEFAULT_ORQ_BASE_URL)}">`,
+    ],
+  ];
+  const authRows = [
+    '<p class="settings-auth-step">1 · Choose a method</p>',
+    '<div class="settings-auth-choices" role="radiogroup" aria-label="Authentication method">',
+  ];
+  for (const [value, title, description] of cards) {
+    const checked = method === value ? " checked" : "";
+    authRows.push(
+      '<div class="settings-auth-choice">' +
+        `<label class="settings-auth-card"><input type="radio" name="orq_auth_method" value="${value}"${checked}>` +
+        `<span class="settings-auth-card-copy"><strong>${esc(title)}</strong><small>${esc(description)}</small></span>` +
+        '<span class="settings-auth-card-check" aria-hidden="true"></span></label></div>',
+    );
+  }
+  authRows.push("</div>");
+  const selectedProfile = profiles.find((p) => p.name === chosen);
+  let profileNote: string;
+  if (chosen && selectedProfile === undefined) {
+    profileNote = `The saved Orq CLI profile “${chosen}” is unavailable. Choose another credential source.`;
+  } else if (chosen && selectedProfile?.apiKey.includes("*")) {
+    profileNote = `The saved Orq CLI profile “${chosen}” does not expose its API key. Choose another source.`;
+  } else if (chosen) {
+    profileNote =
+      "Uses the API key and host from this local Orq CLI profile. Settings saves its name, not its key.";
+  } else {
+    profileNote = "Choose a local Orq CLI API-key profile.";
+  }
+  authRows.push(
+    '<div class="settings-auth-config"><p class="settings-auth-step">2 · Configure the method</p>',
+    '<div class="settings-auth-details">',
+  );
+  for (const [value, , , cardDetail] of cards) {
+    let detail = cardDetail;
+    if (value === "environment") {
+      detail =
+        '<p class="settings-auth-note">Uses ORQ_API_KEY and ORQ_BASE_URL from this dashboard process.</p>';
+    } else if (value === "cli_profile") {
+      detail += `<p class="settings-auth-note">${esc(profileNote)}</p>`;
+    }
+    authRows.push(
+      `<div class="settings-auth-detail" data-auth-method="${value}">${detail}</div>`,
+    );
+  }
+  authRows.push("</div>", "</div>");
+  const modelsPanel = panel(
+    "Models",
+    "Window, limit and parallelism are set per run on the Trace search page",
+    `<div class="config-list">${fieldRows.join("")}</div>` +
+      '<p id="models-warning" class="settings-error settings-model-warning" role="alert"></p>',
+  );
+  const authPanel = panel(
+    "Authentication",
+    "Choose the credential used for traces and Insights runs",
+    `<div class="config-list">${authRows.join("")}</div>`,
+    { cls: "settings-auth-panel" },
+  );
+  const inspectorChecked =
+    settingValue("compression_inspector_enabled").toLowerCase() === "true"
+      ? " checked"
+      : "";
+  const advancedPanel =
+    '<details class="settings-advanced"><summary>Advanced</summary>' +
+    '<div class="settings-auth-choices settings-advanced-choices"><div class="settings-auth-choice">' +
+    '<label class="settings-auth-card settings-switch-card"><input id="compression_inspector_enabled" ' +
+    `name="compression_inspector_enabled" type="checkbox" role="switch" value="true"${inspectorChecked}>` +
+    '<span class="settings-auth-card-copy"><strong>Compression inspector</strong>' +
+    "<small>Adds a sidebar page that shows a trace next to the compressed text a model would read. " +
+    "Local previews may expose sensitive original content. Previews do not call models.</small></span>" +
+    '<span class="settings-switch" aria-hidden="true"></span></label></div></div></details>';
+  const form =
+    '<form class="settings-form" method="post" action="/settings">' +
+    `${csrfField()}<input type="hidden" name="settings_changed_fields" ` +
+    `value="${esc(settingValue("settings_changed_fields"))}">` +
+    `${formError}${modelsPanel}${authPanel}${advancedPanel}` +
+    "</form>" +
+    toastHtml;
+  const valHtml = (v: string | readonly string[]): string =>
+    (typeof v === "string" ? [v] : v)
+      .map((item) => `<span class="config-val-item">${esc(item)}</span>`)
+      .join("");
+  const rows = config
+    .map(
+      ([k, v]) =>
+        `<div class="config-row"><span class="config-key">${esc(k)}</span>` +
+        `<span class="config-val">${valHtml(v)}</span></div>`,
+    )
+    .join("");
+  const configPanel = panel(
+    "Configuration",
+    "What this dashboard is reading",
+    `<div class="config-list">${rows}</div>`,
+  );
+  return `<section class="dash-wrap">${form}${configPanel}</section>${SETTINGS_SCRIPT}`;
+}
+
+const SETTINGS_SCRIPT =
+  '<script>document.addEventListener("DOMContentLoaded",function(){' +
+  'const form=document.querySelector(".settings-form");if(!form)return;' +
+  'const changed=form.querySelector("[name=settings_changed_fields]");' +
+  "const dirtyRevision=new Map();let revision=0;" +
+  'function markChanged(event){const field=event.target;if(!field.name||field.name.startsWith("settings_")||field.name==="csrf")return;' +
+  'const names=new Set(changed.value.split(",").filter(Boolean));const changedAt=++revision;' +
+  "function add(name){names.add(name);dirtyRevision.set(name,changedAt);}add(field.name);" +
+  'if(field.name==="orq_oauth_server"){add("orq_workspace");add("orq_project_id");}' +
+  'if(field.name==="orq_workspace")add("orq_project_id");' +
+  'changed.value=Array.from(names).join(",");}' +
+  'form.addEventListener("input",markChanged);form.addEventListener("change",markChanged);' +
+  "function syncAuthFields(){" +
+  'const selected=form.querySelector("input[name=orq_auth_method]:checked");' +
+  "if(!selected)return;" +
+  'form.querySelectorAll(".settings-auth-detail[data-auth-method]").forEach(function(panel){' +
+  "const inactive=panel.dataset.authMethod!==selected.value;" +
+  'panel.querySelectorAll("input,select,textarea").forEach(function(field){field.disabled=inactive;});' +
+  "});" +
+  "}" +
+  'const toast=document.getElementById("settings-toast");let hideTimer=null;' +
+  "function showToast(text,isError){" +
+  'toast.textContent=text;toast.classList.toggle("is-error",!!isError);toast.classList.add("show");' +
+  'clearTimeout(hideTimer);hideTimer=setTimeout(function(){toast.classList.remove("show");},isError?6000:2200);' +
+  "}" +
+  "if(toast.textContent)showToast(toast.textContent,false);" +
+  "let saving=false,again=false,timer=null,scopeChanged=false;" +
+  "function save(){" +
+  "if(saving){again=true;return;}" +
+  "saving=true;" +
+  'const submitted=new FormData(form);const sentNames=new Set((submitted.get("settings_changed_fields")||"").split(",").filter(Boolean));' +
+  "const sentRevision=new Map();sentNames.forEach(function(name){sentRevision.set(name,dirtyRevision.get(name)||0);});" +
+  'fetch("/settings",{method:"POST",body:submitted,headers:{"X-Autosave":"1"}})' +
+  ".then(function(response){return response.json().then(function(data){return {ok:response.ok,data:data};});})" +
+  ".then(function(result){" +
+  "if(result.ok){" +
+  'document.querySelector(".app-sidebar").outerHTML=result.data.sidebar;' +
+  'const key=form.querySelector("[name=orq_api_key_entry]");' +
+  'if(key&&sentNames.has("orq_api_key_entry")&&(dirtyRevision.get("orq_api_key_entry")||0)===sentRevision.get("orq_api_key_entry")&&key.value===submitted.get("orq_api_key_entry"))key.value="";' +
+  'const names=new Set(changed.value.split(",").filter(Boolean));' +
+  "sentNames.forEach(function(name){if((dirtyRevision.get(name)||0)===sentRevision.get(name))names.delete(name);});" +
+  'changed.value=Array.from(names).join(",");' +
+  'showToast("Settings saved",false);' +
+  '}else{showToast(Object.values(result.data.errors||{}).join(" ")||"Could not save settings",true);}' +
+  "})" +
+  '.catch(function(){showToast("Could not save settings",true);})' +
+  ".finally(function(){saving=false;if(again){again=false;save();}});" +
+  "}" +
+  "function scheduleSave(){clearTimeout(timer);timer=setTimeout(save,250);}" +
+  'form.addEventListener("submit",function(event){event.preventDefault();scheduleSave();});' +
+  'form.addEventListener("change",function(event){' +
+  "const name=event.target.name;" +
+  'if(name==="orq_auth_method")syncAuthFields();' +
+  'if(name==="orq_oauth_server"||name==="orq_workspace"){scopeChanged=true;return;}' +
+  "scheduleSave();" +
+  "});" +
+  'document.body.addEventListener("htmx:afterSettle",function(event){' +
+  'if(scopeChanged&&event.target.id==="oauth-scope"){scopeChanged=false;scheduleSave();}' +
+  "});" +
+  'form.addEventListener("htmx:load",syncAuthFields);' +
+  "syncAuthFields();" +
+  "});</script>";
 
 const BACK_TO_REPORTS = '<p><a href="/">Back to reports</a></p>';
 

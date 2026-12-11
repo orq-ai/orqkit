@@ -71,3 +71,11 @@ test.each([
   expect(run.status).toBe(2);
   expect(run.stderr).toContain(message);
 });
+
+test("dashboard usage errors exit 2 while other commands keep Commander's 1", () => {
+  const help = orq("dashboard", "--help");
+  expect(help.status).toBe(0);
+  expect(help.stdout).toContain("Launch the dashboard");
+  expect(orq("dashboard", "--port", "x").status).toBe(2);
+  expect(orq("find", "--no-such-flag", "q").status).toBe(1);
+});

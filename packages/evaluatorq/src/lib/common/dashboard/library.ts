@@ -126,6 +126,16 @@ export async function loadSurface(
   }
 }
 
+export async function loadSurfaceStrict(
+  path: string,
+): Promise<[ReportSurface | null, ReportData]> {
+  const parsed = await readJsonCached(path);
+  if (!isReportObject(parsed)) {
+    throw new Error(`${path}: report is not a JSON object`);
+  }
+  return [sniffKind(parsed), parsed];
+}
+
 const stringOr = (...values: unknown[]): string | null => {
   for (const value of values) {
     if (typeof value === "string" && value) {
@@ -436,6 +446,20 @@ function hashStamps(stamps: Array<[bigint, bigint]>): string {
   return hash.digest("hex");
 }
 
+export async function resolve(
+  rid: string,
+  roots: string[] = defaultRoots(),
+): Promise<string | null> {
+  for (const root of roots) {
+    for (const path of await iterReportFiles(root)) {
+      if (reportId(path) === rid) {
+        return path;
+      }
+    }
+  }
+  return null;
+}
+
 export async function resolveManifest(
   rid: string,
   roots: string[] = defaultRoots(),
@@ -448,4 +472,27 @@ export async function resolveManifest(
     }
   }
   return null;
+}
+
+export type TypedReportResult<T> =
+  | readonly ["ok", T]
+  | readonly ["missing" | "error", null];
+export async function loadTypedReport<T>(
+  rid: string,
+  roots: readonly string[],
+  surface: string,
+): Promise<TypedReportResult<T>> {
+  const path = await resolve(rid, [...roots]);
+  if (path === null) return ["missing", null];
+  try {
+    const [found] = await loadSurfaceStrict(path);
+    if (found !== surface) return ["missing", null];
+    const { ADAPTERS } = await import("../../dashboard/surfaces.js");
+    const adapter = ADAPTERS[surface];
+    if (!adapter) return ["missing", null];
+    return ["ok", (await adapter.load(path)) as T];
+  } catch (error) {
+    console.warn(`Could not load ${surface} report ${rid}`, error);
+    return ["error", null];
+  }
 }
