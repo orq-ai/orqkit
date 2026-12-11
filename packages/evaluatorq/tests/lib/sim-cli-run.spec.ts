@@ -228,6 +228,24 @@ describe("eq sim simulate errors match Python", () => {
     expect(r.bad?.message).toContain("evaluation_name");
   });
 
+  test("--openai-model runs on an Anthropic key alone, as in Python", async () => {
+    const s = await setup();
+    s.io.env = { ANTHROPIC_API_KEY: "k" };
+    const code = await executeSimSimulate(
+      {
+        datapoints: join(s.dir, "good.jsonl"),
+        openai_model: "claude-x",
+        sim_model: "claude-y",
+        ...Q,
+      },
+      s.io,
+    );
+    expect(code).toBe(0);
+    expect(s.err().split("\n")[0]).toBe(
+      "Using for generations: Anthropic · claude-y",
+    );
+  });
+
   for (const name of [
     "empty_input",
     "run_no_description",

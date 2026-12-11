@@ -16,6 +16,7 @@ import {
 } from "../../common/cli-config.js";
 import { confirmCliRun, shouldSkipConfirm } from "../../common/cli-confirm.js";
 import { BadParameter } from "../../common/errors.js";
+import { LLM_CREDENTIAL_PROVIDERS } from "../../common/llm-client.js";
 import { parseJsonOrValue } from "../../common/messages.js";
 import { roleModel } from "../../common/model-roles.js";
 import { readManifest } from "../../common/run-manifest.js";
@@ -339,9 +340,9 @@ export function resolveSimTarget(
   if (options.vercelUrl !== undefined)
     return { target: new VercelAISdkTarget(options.vercelUrl) };
   const env = envOf(io);
-  if (!env.OPENAI_API_KEY && !env.ORQ_API_KEY)
+  if (!Object.keys(LLM_CREDENTIAL_PROVIDERS).some((key) => env[key]))
     throw new BadParameter(
-      "--openai-model requires OPENAI_API_KEY (or ORQ_API_KEY for the AI Router) to be set in the environment.",
+      "--openai-model requires OPENAI_API_KEY (or ORQ_API_KEY for the AI Router, or ANTHROPIC_API_KEY for Claude) to be set in the environment.",
     );
   return { target: new OpenAIModelTarget(options.openaiModel as string) };
 }

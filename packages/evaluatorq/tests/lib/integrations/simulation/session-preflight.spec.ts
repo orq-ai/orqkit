@@ -69,14 +69,14 @@ test("missing credentials create no run manifests while post-start failures rema
         datapoints: [datapoint],
         targetCallback: async () => "reply",
       }),
-    ).rejects.toThrow("Set ORQ_API_KEY or OPENAI_API_KEY");
+    ).rejects.toThrow("Set ORQ_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY");
     await expect(
       generateAndSimulate({
         ...common,
         agentDescription: "fixture",
         targetCallback: async () => "reply",
       }),
-    ).rejects.toThrow("Set ORQ_API_KEY or OPENAI_API_KEY");
+    ).rejects.toThrow("Set ORQ_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY");
     for (const key of [undefined, "openai-fixture-key"]) {
       if (key === undefined) delete process.env.OPENAI_API_KEY;
       else process.env.OPENAI_API_KEY = key;

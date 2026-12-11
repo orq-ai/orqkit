@@ -11,6 +11,10 @@ import type { CliConfirmationIO } from "../../common/cli-confirm.js";
 import { cliJsonSchema } from "../../common/cli-schema.js";
 import { manifestCardId, reportId } from "../../common/dashboard/library.js";
 import { BadParameter } from "../../common/errors.js";
+import {
+  LLM_CREDENTIAL_PROVIDERS,
+  type LLMProvider,
+} from "../../common/llm-client.js";
 import { pyFixed } from "../../common/reports/number-format.js";
 import { listRunRecords } from "../../common/run-manifest.js";
 import type { RunManifest } from "../../contracts.js";
@@ -30,9 +34,15 @@ export interface SimIO extends CliConfirmationIO {
   log?: (message: string) => void;
 }
 
+const PROVIDER_LABELS: Record<LLMProvider, string> = {
+  orq: "Orq router",
+  openai: "OpenAI-compatible",
+  anthropic: "Anthropic",
+};
+
 export function providerLabel(env: Record<string, string | undefined>): string {
-  if (env.ORQ_API_KEY) return "Orq router";
-  if (env.OPENAI_API_KEY) return "OpenAI-compatible";
+  for (const [key, provider] of Object.entries(LLM_CREDENTIAL_PROVIDERS))
+    if (env[key]) return PROVIDER_LABELS[provider];
   return "unresolved provider";
 }
 
