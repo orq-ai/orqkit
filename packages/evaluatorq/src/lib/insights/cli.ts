@@ -22,6 +22,7 @@ import {
   snapshotDocuments,
 } from "./population.js";
 import { CODING_CONVERSATION_LABELS } from "./presets.js";
+import { insightsRunJson } from "./store.js";
 
 export interface InsightsCommandArguments {
   sessions?: boolean;
@@ -328,11 +329,9 @@ export async function executeInsights(
     },
   });
   if (args.json) {
-    await writePrivateAtomic(
-      args.json,
-      `${JSON.stringify(run, (_key, value) => (value instanceof Set ? [...value] : value), 2)}\n`,
-      { privateDirectory: false },
-    );
+    await writePrivateAtomic(args.json, insightsRunJson(run), {
+      privateDirectory: false,
+    });
   }
   io.print(`Insights ${run.status}: ${run.traces.length} traces`);
   for (const warning of run.warnings) io.print(`Warning: ${warning}`);

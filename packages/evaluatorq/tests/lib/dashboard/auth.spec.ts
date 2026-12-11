@@ -1,15 +1,31 @@
 import { describe, expect, it } from "bun:test";
 import { inspect } from "node:util";
 
-import { resolveDashboardAuth } from "../../../src/lib/dashboard/auth.js";
+import { cliProcess } from "../../../src/lib/common/cli-oauth.js";
+import {
+  accountIdentity,
+  accountLabel,
+  authIdentity,
+  authStatus,
+  DashboardAuth,
+  resolveDashboardAuth,
+  verifiedAccountIdentity,
+} from "../../../src/lib/dashboard/auth.js";
 import type { DashboardSettings } from "../../../src/lib/trace-finder/settings.js";
 
+// Expected hashes computed by the Python auth.py helpers on the same fields.
 const profile = {
   name: "dev",
   apiKey: "sk-test",
   server: "https://my.orq.ai/",
   active: true,
 };
+const auth = new DashboardAuth(
+  "cli_profile",
+  "sk-test",
+  "https://my.orq.ai/",
+  profile,
+);
 const settings = (k: Partial<DashboardSettings>) => k as DashboardSettings;
 
 describe("dashboard auth", () => {
@@ -68,12 +84,47 @@ describe("dashboard auth", () => {
     }
   });
 
+  it("hashes account and scope like Python", async () => {
+    expect(await accountIdentity(auth)).toBe(
+      "e266b3da4a57f3c8d9631a1d3ab965ea33c209c027d6fd9bf6f8b90bb1112e2b",
+    );
+    expect(
+      await authIdentity(
+        auth,
+        settings({ orqWorkspace: "wé", orqProjectId: null }),
+      ),
+    ).toBe("8f15e83c5280b5fc9566b8bd6b3257eca5dc3c3ad51d7c016f76ec72740be331");
+  });
+
+  it("verifies one workspace and falls back to projects on 403", async () => {
+    const one = { data: [{ id: "ws1" }], hasMore: false };
+    const viaWorkspace = await verifiedAccountIdentity(
+      new DashboardAuth("environment", "k", "HTTPS://My.Orq.AI/api/"),
+      { workspaces: { list: async () => one }, projects: {} },
+    );
+    expect(viaWorkspace).toBe(
+      "d2f5453675002bf00d2a0138d568ffda61f40f1c544b8764c7be067526fdbb0b",
+    );
+    const forbidden = Object.assign(new Error("no"), { statusCode: 403 });
+    await expect(
+      verifiedAccountIdentity(auth, {
+        workspaces: { list: async () => Promise.reject(forbidden) },
+        projects: {
+          list: async () => ({
+            data: [{ projectId: "a" }, { projectId: "b" }],
+          }),
+        },
+      }),
+    ).rejects.toThrow("did not verify exactly one project");
+  });
+
   it("resolves profiles and rejects masked keys", async () => {
     const resolved = await resolveDashboardAuth(
       settings({ orqAuthMethod: "cli_profile", orqProfile: "dev" }),
       { profiles: [profile] },
     );
     expect(resolved.label).toBe("CLI profile dev");
+    expect(accountLabel(resolved)).toBe("dev on my.orq.ai");
     await expect(
       resolveDashboardAuth(
         settings({ orqAuthMethod: "cli_profile", orqProfile: "dev" }),
@@ -82,15 +133,39 @@ describe("dashboard auth", () => {
         },
       ),
     ).rejects.toThrow("has no usable API key");
-    expect(
-      (
-        await resolveDashboardAuth(
-          settings({ orqAuthMethod: "cli_oauth", orqOauthServer: null }),
-        )
-      ).baseUrl,
-    ).toBe("https://my.orq.ai");
+    const oauth = await resolveDashboardAuth(
+      settings({ orqAuthMethod: "cli_oauth", orqOauthServer: null }),
+    );
+    expect(accountLabel(oauth)).toBe("CLI OAuth on my.orq.ai");
     expect(JSON.stringify(resolved)).not.toContain("sk-test");
     expect(inspect(resolved)).not.toContain("sk-test");
     expect(resolved.apiKey).toBe("sk-test");
   });
+});
+
+it("auth status probes the real CLI client facade", async () => {
+  const original = { ...cliProcess };
+  const captured: string[][] = [];
+  cliProcess.which = () => "/fixture/orq";
+  cliProcess.runAsync = async (args) => {
+    captured.push(args);
+    return { returncode: 0, stdout: '{"values":[]}', stderr: "" };
+  };
+  try {
+    expect(
+      await authStatus({
+        settings: async () =>
+          settings({
+            orqAuthMethod: "cli_oauth",
+            orqWorkspace: null,
+            orqProjectId: null,
+          }),
+        resolve: async () =>
+          new DashboardAuth("cli_oauth", null, "https://my.orq.ai"),
+      }),
+    ).toEqual({ status: "valid", method: "cli_oauth" });
+    expect(captured[0]).toContain("list-facet-values");
+  } finally {
+    Object.assign(cliProcess, original);
+  }
 });
