@@ -36,7 +36,9 @@ describe("resolveOrqHost", () => {
 
   test("defaults to production when nothing is set", () => {
     expect(resolveOrqHost()).toBe("https://my.orq.ai");
-    expect(resolveOrqHost({ legacyRouter: true })).toBe("https://my.orq.ai");
+    expect(resolveOrqHost({ includeDeprecatedRouterUrl: true })).toBe(
+      "https://my.orq.ai",
+    );
   });
 
   test("core ignores ROUTER_BASE_URL, even a proxy one", () => {
@@ -72,8 +74,8 @@ describe("resolveOrqHost", () => {
     process.env[name] = value;
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
-      resolveOrqHost({ legacyRouter: true });
-      resolveOrqHost({ legacyRouter: true });
+      resolveOrqHost({ includeDeprecatedRouterUrl: true });
+      resolveOrqHost({ includeDeprecatedRouterUrl: true });
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0]?.[0])).toContain(name);
     } finally {
@@ -101,7 +103,9 @@ describe("resolveOrqHost", () => {
     "ROUTER_BASE_URL %s gives its origin",
     (value) => {
       process.env.ROUTER_BASE_URL = value;
-      expect(resolveOrqHost({ legacyRouter: true })).toBe("https://b.example");
+      expect(resolveOrqHost({ includeDeprecatedRouterUrl: true })).toBe(
+        "https://b.example",
+      );
     },
   );
 
@@ -109,9 +113,9 @@ describe("resolveOrqHost", () => {
     "platform operations require an explicit host for legacy proxy %s",
     async (value) => {
       process.env.ROUTER_BASE_URL = value;
-      expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
-        "set ORQ_BASE_URL explicitly",
-      );
+      expect(() =>
+        resolveOrqHost({ includeDeprecatedRouterUrl: true }),
+      ).toThrow("set ORQ_BASE_URL explicitly");
       process.env.ORQ_API_KEY = "test-key";
       const warn = spyOn(console, "warn").mockImplementation(() => {});
       try {
@@ -130,7 +134,9 @@ describe("resolveOrqHost", () => {
   test("ORQ_BASE_URL wins over ROUTER_BASE_URL", () => {
     process.env.ORQ_BASE_URL = "https://a.example";
     process.env.ROUTER_BASE_URL = "https://b.example/v3/router";
-    expect(resolveOrqHost({ legacyRouter: true })).toBe("https://a.example");
+    expect(resolveOrqHost({ includeDeprecatedRouterUrl: true })).toBe(
+      "https://a.example",
+    );
   });
 
   test.each([
@@ -138,7 +144,7 @@ describe("resolveOrqHost", () => {
     ["https://gw.example/orq/v2/router/", "https://gw.example/orq"],
   ])("ROUTER_BASE_URL %s keeps its prefix", (value, want) => {
     process.env.ROUTER_BASE_URL = value;
-    expect(resolveOrqHost({ legacyRouter: true })).toBe(want);
+    expect(resolveOrqHost({ includeDeprecatedRouterUrl: true })).toBe(want);
   });
 
   test.each([
@@ -148,7 +154,7 @@ describe("resolveOrqHost", () => {
     "ftp://b.example/v3/router",
   ])("ROUTER_BASE_URL %s raises by name", (value) => {
     process.env.ROUTER_BASE_URL = value;
-    expect(() => resolveOrqHost({ legacyRouter: true })).toThrow(
+    expect(() => resolveOrqHost({ includeDeprecatedRouterUrl: true })).toThrow(
       "ROUTER_BASE_URL",
     );
   });
