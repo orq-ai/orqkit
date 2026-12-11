@@ -1,6 +1,6 @@
 import type { Message } from "../contracts.js";
 import { messagesToResponsesInput } from "../integrations/openresponses/input-items.js";
-import { clientRoutesThroughOrq } from "./llm-client.js";
+import { clientRoutesThroughOrq, isAnthropicClient } from "./llm-client.js";
 
 export const CACHE_MIN_PROMPT_TOKENS = 1024;
 
@@ -24,6 +24,11 @@ export function cachingApplies(
   client: Parameters<typeof clientRoutesThroughOrq>[0] | null | undefined,
   model: string,
 ): boolean {
+  // The Anthropic adapter passes `cache_control` through to the Messages API,
+  // which caches on any Claude model.
+  if (isAnthropicClient(client)) {
+    return true;
+  }
   if (!clientRoutesThroughOrq(client ?? null)) {
     return false;
   }
