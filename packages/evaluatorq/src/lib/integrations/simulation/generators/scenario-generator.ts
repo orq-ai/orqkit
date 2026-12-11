@@ -18,8 +18,8 @@ import type {
 } from "../types.js";
 import { delimit } from "../utils/sanitize.js";
 import {
+  nonBlankString,
   requestJsonList,
-  SimulationGenerationError,
   tokenBudgetForItems,
 } from "./structured-call.js";
 
@@ -51,9 +51,6 @@ const CRITERION_TYPES = [
   "must_happen",
   "must_not_happen",
 ] as const satisfies readonly Criterion["type"][];
-const VALID_EMOTIONS = new Set<string>(EMOTIONS);
-const VALID_STRATEGIES = new Set<string>(STRATEGIES);
-const VALID_CRITERION_TYPES = new Set<string>(CRITERION_TYPES);
 
 const SCENARIO_ITEM_SCHEMA = z.object({
   name: z.string(),
@@ -200,81 +197,42 @@ export interface ScenarioGeneratorConfig {
   apiKey?: string;
 }
 
-/**
- * Convert raw LLM items into Scenario objects, dropping unusable ones.
- *
- * @throws {SimulationGenerationError} If no usable scenario remains
- */
-function parseScenarios(
-  scenarioDicts: Record<string, unknown>[],
-  label: string,
-): Scenario[] {
-  const scenarios: Scenario[] = [];
-  for (const sDict of scenarioDicts) {
-    if (
-      typeof sDict.name !== "string" ||
-      !sDict.name.trim() ||
-      typeof sDict.goal !== "string" ||
-      !sDict.goal.trim()
-    ) {
-      console.warn(`${label}: dropping scenario without a name or goal`);
-      continue;
-    }
-
-    const rawCriteria = sDict.criteria ?? [];
-    // One bad criterion drops the scenario: keeping the rest would test less
-    // than the model wrote and score higher for it.
-    const criteriaValid =
-      Array.isArray(rawCriteria) &&
-      rawCriteria.every(
-        (c) =>
-          VALID_CRITERION_TYPES.has(String(c?.type ?? "")) &&
-          typeof c.description === "string" &&
-          c.description.trim(),
-      );
-    if (!criteriaValid) {
-      console.warn(
-        `${label}: dropping scenario '${sDict.name}' with an invalid criterion`,
-      );
-      continue;
-    }
-    const criteria: Criterion[] = (
-      rawCriteria as Record<string, unknown>[]
-    ).map((c) => ({
-      description: c.description as string,
-      type: c.type as "must_happen" | "must_not_happen",
-      evaluator: typeof c.evaluator === "string" ? c.evaluator : null,
-    }));
-
-    const emotion = sDict.starting_emotion ?? undefined;
-    const strategy = sDict.conversation_strategy ?? undefined;
-    if (
-      (emotion !== undefined && !VALID_EMOTIONS.has(String(emotion))) ||
-      (strategy !== undefined && !VALID_STRATEGIES.has(String(strategy)))
-    ) {
-      console.warn(
-        `${label}: dropping scenario '${sDict.name}' with an unknown emotion or strategy (starting_emotion=${emotion}, conversation_strategy=${strategy})`,
-      );
-      continue;
-    }
-
-    scenarios.push({
-      name: sDict.name,
-      goal: sDict.goal,
-      context: String(sDict.context ?? ""),
-      starting_emotion: emotion as StartingEmotion | undefined,
-      criteria,
-      is_edge_case: Boolean(sDict.is_edge_case ?? false),
-      conversation_strategy: strategy as ConversationStrategy | undefined,
-    });
-  }
-  if (scenarios.length === 0) {
-    throw new SimulationGenerationError(
-      `${label}: LLM returned no usable scenarios`,
-    );
-  }
-  return scenarios;
-}
+// What a scenario item must hold once the strict schema is not enforced. One
+// bad criterion drops the scenario: keeping the rest would test less than the
+// model wrote and score higher for it.
+const SCENARIO_PARSE_SCHEMA = z
+  .object({
+    name: nonBlankString,
+    goal: nonBlankString,
+    context: z.string().nullish().catch(null),
+    starting_emotion: z.enum(EMOTIONS).nullish(),
+    criteria: z
+      .array(
+        z.object({
+          description: nonBlankString,
+          type: z.enum(CRITERION_TYPES),
+          evaluator: z.string().nullish().catch(null),
+        }),
+      )
+      .nullish(),
+    is_edge_case: z.union([z.boolean(), z.stringbool()]).nullish(),
+    conversation_strategy: z.enum(STRATEGIES).nullish(),
+  })
+  .transform(
+    (s): Scenario => ({
+      name: s.name,
+      goal: s.goal,
+      context: s.context ?? "",
+      starting_emotion: s.starting_emotion ?? undefined,
+      criteria: (s.criteria ?? []).map((c) => ({
+        description: c.description,
+        type: c.type,
+        evaluator: c.evaluator ?? null,
+      })),
+      is_edge_case: s.is_edge_case ?? false,
+      conversation_strategy: s.conversation_strategy ?? undefined,
+    }),
+  );
 
 /**
  * Generates scenarios from agent descriptions.
@@ -299,7 +257,7 @@ export class ScenarioGenerator {
     purpose: string;
     forceEdgeCase?: boolean;
   }): Promise<Scenario[]> {
-    const items = await requestJsonList({
+    const scenarios = await requestJsonList({
       client: this.client,
       model: this.model,
       system: params.system,
@@ -309,14 +267,12 @@ export class ScenarioGenerator {
       purpose: params.purpose,
       listKey: "scenarios",
       itemSchema: SCENARIO_ITEM_SCHEMA,
+      parseItem: SCENARIO_PARSE_SCHEMA,
       label: "ScenarioGenerator",
     });
-    return parseScenarios(
-      params.forceEdgeCase
-        ? items.map((item) => ({ ...item, is_edge_case: true }))
-        : items,
-      "ScenarioGenerator",
-    );
+    return params.forceEdgeCase
+      ? scenarios.map((scenario) => ({ ...scenario, is_edge_case: true }))
+      : scenarios;
   }
 
   /**

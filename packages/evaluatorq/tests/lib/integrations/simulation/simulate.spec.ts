@@ -10,7 +10,6 @@ import {
 
 import { SimulationRunner } from "../../../../src/lib/integrations/simulation/runner/simulation.js";
 import { simulate } from "../../../../src/lib/integrations/simulation/simulation/index.js";
-import type { TargetCallback } from "../../../../src/lib/integrations/simulation/types.js";
 import { finishTurn, makeFakeClient } from "./fake-client.js";
 
 const persona = {
@@ -426,12 +425,6 @@ describe("simulate", () => {
     });
 
     expect(argumentCounts).toEqual([1]);
-  });
-
-  test("a target callback can be called with messages alone", async () => {
-    const target: TargetCallback = async () => "reply";
-
-    expect(await target([])).toBe("reply");
   });
 
   test("uploadResults: false skips the upload", async () => {

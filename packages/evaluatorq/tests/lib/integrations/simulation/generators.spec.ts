@@ -139,22 +139,7 @@ describe("PersonaGenerator", () => {
     expect(seen.map((format) => format?.json_schema?.strict)).toEqual([true]);
   });
 
-  test("a 400 on strict retries with the same schema, not strict", async () => {
-    const { client, seen } = rejectingClient(
-      (format) => format?.json_schema?.strict === true,
-    );
-
-    const personas = await generateOne(new PersonaGenerator({ client }));
-
-    expect(personas).toHaveLength(1);
-    expect(seen.map((format) => format?.json_schema?.strict)).toEqual([
-      true,
-      false,
-    ]);
-    expect(seen[1]?.json_schema?.schema).toEqual(seen[0]?.json_schema?.schema);
-  });
-
-  test("a 400 on the strict schema retries once without strict", async () => {
+  test("a 400 on the strict schema retries once with the same schema, not strict", async () => {
     const { client, seen, timeouts } = rejectingClient(
       (format) => format?.json_schema?.strict === true,
     );
@@ -166,6 +151,7 @@ describe("PersonaGenerator", () => {
       true,
       false,
     ]);
+    expect(seen[1]?.json_schema?.schema).toEqual(seen[0]?.json_schema?.schema);
     expect(timeouts).toEqual([300_000, 300_000]);
   });
 
@@ -319,6 +305,14 @@ describe("PersonaGenerator traits", () => {
     );
 
     expect(personas.map((p) => p.name)).toEqual(["Dana"]);
+  });
+
+  test("reads a numeric string trait as its number", async () => {
+    const [persona] = await generateOne(
+      personaGenerator(JSON.stringify([{ ...validPersona, patience: "0.7" }])),
+    );
+
+    expect(persona?.patience).toBe(0.7);
   });
 
   test("clamps a trait out of range", async () => {
@@ -489,6 +483,21 @@ describe("ScenarioGenerator criteria", () => {
     const [scenario] = await generateWith({});
     expect(scenario?.starting_emotion).toBeUndefined();
     expect(scenario?.conversation_strategy).toBeUndefined();
+  });
+
+  test.each([
+    ["false", false],
+    ["true", true],
+    [false, false],
+  ])("reads is_edge_case %p as %p", async (value, expected) => {
+    const [scenario] = await generateWith({ is_edge_case: value });
+    expect(scenario?.is_edge_case).toBe(expected);
+  });
+
+  test("drops a scenario whose is_edge_case is not a yes or no", async () => {
+    await expect(generateWith({ is_edge_case: "sometimes" })).rejects.toThrow(
+      SimulationGenerationError,
+    );
   });
 
   test("asks the model for criteria", async () => {

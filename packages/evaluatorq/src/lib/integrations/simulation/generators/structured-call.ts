@@ -23,12 +23,17 @@ export class SimulationGenerationError extends Error {
   }
 }
 
+/** A string with something other than whitespace in it. */
+export const nonBlankString = z
+  .string()
+  .refine((value) => value.trim().length > 0, "must not be blank");
+
 /** Output tokens for a list of `count` items, so a longer list is not cut off. */
 export function tokenBudgetForItems(count: number, perItem: number): number {
   return Math.max(resolveLLMMaxTokens(), perItem * count);
 }
 
-export interface JsonListRequest {
+export interface JsonListRequest<T> {
   client: OpenAI;
   model: string;
   system: string;
@@ -39,6 +44,11 @@ export interface JsonListRequest {
   /** Key the schema wraps the list under, since schemas need an object root. */
   listKey: string;
   itemSchema: z.ZodObject;
+  /**
+   * Checks and converts each returned item. The strict schema is not enforced
+   * when a model rejects it, so every item goes through this one.
+   */
+  parseItem: z.ZodType<T>;
   /** Used in error messages, e.g. "PersonaGenerator". */
   label: string;
 }
@@ -50,9 +60,9 @@ export interface JsonListRequest {
  * strict; a second rejection is raised. A truncated response is never retried:
  * the same limit would truncate again.
  */
-export async function requestJsonList(
-  request: JsonListRequest,
-): Promise<Record<string, unknown>[]> {
+export async function requestJsonList<T>(
+  request: JsonListRequest<T>,
+): Promise<T[]> {
   const {
     client,
     model,
@@ -63,6 +73,7 @@ export async function requestJsonList(
     purpose,
     listKey,
     itemSchema,
+    parseItem,
     label,
   } = request;
 
@@ -132,12 +143,37 @@ export async function requestJsonList(
     );
   }
 
-  return list.filter((item, i) => {
-    const isObject =
-      typeof item === "object" && item !== null && !Array.isArray(item);
-    if (!isObject) {
-      console.warn(`${label}: dropping non-object item at index ${i}`);
+  const items: T[] = [];
+  list.forEach((item, i) => {
+    const result = parseItem.safeParse(item);
+    if (result.success) {
+      items.push(result.data);
+    } else {
+      console.warn(
+        `${label}: dropping item ${i}: ${describeIssues(item, result.error)}`,
+      );
     }
-    return isObject;
-  }) as Record<string, unknown>[];
+  });
+  if (items.length === 0) {
+    throw new SimulationGenerationError(
+      `${label}: LLM returned no usable ${listKey}`,
+    );
+  }
+  return items;
+}
+
+function describeIssues(item: unknown, error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const value = issue.path.reduce<unknown>(
+        (node, key) =>
+          node !== null && typeof node === "object"
+            ? (node as Record<PropertyKey, unknown>)[key]
+            : undefined,
+        item,
+      );
+      const where = issue.path.length > 0 ? issue.path.join(".") : "item";
+      return `${where} ${issue.message} (got ${JSON.stringify(value)})`;
+    })
+    .join("; ");
 }

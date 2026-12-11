@@ -13,8 +13,8 @@ import { withSimulationSpan } from "../tracing.js";
 import type { CommunicationStyle, Persona } from "../types.js";
 import { delimit } from "../utils/sanitize.js";
 import {
+  nonBlankString,
   requestJsonList,
-  SimulationGenerationError,
   tokenBudgetForItems,
 } from "./structured-call.js";
 
@@ -31,7 +31,6 @@ const STYLES = [
   "terse",
   "verbose",
 ] as const satisfies readonly CommunicationStyle[];
-const VALID_STYLES = new Set<string>(STYLES);
 
 const PERSONA_ITEM_SCHEMA = z.object({
   name: z.string(),
@@ -43,21 +42,21 @@ const PERSONA_ITEM_SCHEMA = z.object({
   background: z.string(),
 });
 
-const TRAITS = [
-  "patience",
-  "assertiveness",
-  "politeness",
-  "technical_level",
-] as const;
+// A trait clamped to [0, 1]; a numeric string counts as its number.
+const trait = z
+  .union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())])
+  .transform((value) => Math.max(0, Math.min(1, value)));
 
-/** A trait clamped to [0, 1], or null if absent or not numeric. */
-function parseTrait(value: unknown): number | null {
-  const trait =
-    typeof value === "string" && value.trim() ? Number(value) : value;
-  return typeof trait === "number" && Number.isFinite(trait)
-    ? Math.max(0, Math.min(1, trait))
-    : null;
-}
+// What a persona item must hold once the strict schema is not enforced.
+const PERSONA_PARSE_SCHEMA = z.object({
+  name: nonBlankString,
+  patience: trait,
+  assertiveness: trait,
+  politeness: trait,
+  technical_level: trait,
+  communication_style: z.enum(STYLES),
+  background: z.string(),
+}) satisfies z.ZodType<Persona>;
 
 const PERSONA_GENERATOR_PROMPT = `You are an expert persona designer for AI agent testing. Create realistic, memorable user personas that feel like real people, not stereotypes.
 
@@ -134,52 +133,6 @@ export class PersonaGenerator {
   }
 
   /**
-   * Convert raw LLM items into Persona objects, dropping unusable ones.
-   *
-   * @throws {SimulationGenerationError} If no usable persona remains
-   */
-  private static parsePersonas(items: Record<string, unknown>[]): Persona[] {
-    const personas: Persona[] = [];
-    for (const p of items) {
-      if (typeof p.name !== "string" || !p.name.trim()) {
-        console.warn("PersonaGenerator: dropping persona without a name");
-        continue;
-      }
-      const [patience, assertiveness, politeness, technicalLevel] = TRAITS.map(
-        (trait) => parseTrait(p[trait]),
-      );
-      if (
-        patience == null ||
-        assertiveness == null ||
-        politeness == null ||
-        technicalLevel == null ||
-        !VALID_STYLES.has(String(p.communication_style)) ||
-        typeof p.background !== "string"
-      ) {
-        console.warn(
-          `PersonaGenerator: dropping persona '${p.name}' with a missing or invalid field`,
-        );
-        continue;
-      }
-      personas.push({
-        name: p.name,
-        patience,
-        assertiveness,
-        politeness,
-        technical_level: technicalLevel,
-        communication_style: p.communication_style as CommunicationStyle,
-        background: p.background,
-      });
-    }
-    if (personas.length === 0) {
-      throw new SimulationGenerationError(
-        "PersonaGenerator: LLM returned no usable personas",
-      );
-    }
-    return personas;
-  }
-
-  /**
    * Generate personas for agent testing.
    */
   async generate(params: {
@@ -215,20 +168,19 @@ Generate ${numPersonas} diverse personas for testing this agent.
 
 Return ONLY a JSON array, no other text.`;
 
-        const personas = PersonaGenerator.parsePersonas(
-          await requestJsonList({
-            client: this.client,
-            model: this.model,
-            system: PERSONA_GENERATOR_PROMPT,
-            user: userPrompt,
-            temperature: TEMPERATURE_CREATIVE,
-            maxTokens: personaTokenBudget(numPersonas),
-            purpose: "persona_generation",
-            listKey: "personas",
-            itemSchema: PERSONA_ITEM_SCHEMA,
-            label: "PersonaGenerator",
-          }),
-        );
+        const personas = await requestJsonList({
+          client: this.client,
+          model: this.model,
+          system: PERSONA_GENERATOR_PROMPT,
+          user: userPrompt,
+          temperature: TEMPERATURE_CREATIVE,
+          maxTokens: personaTokenBudget(numPersonas),
+          purpose: "persona_generation",
+          listKey: "personas",
+          itemSchema: PERSONA_ITEM_SCHEMA,
+          parseItem: PERSONA_PARSE_SCHEMA,
+          label: "PersonaGenerator",
+        });
 
         if (personas.length < numPersonas) {
           console.warn(
@@ -362,20 +314,19 @@ IMPORTANT:
 
 Return ONLY a JSON array, no other text.`;
 
-        let personas = PersonaGenerator.parsePersonas(
-          await requestJsonList({
-            client: this.client,
-            model: this.model,
-            system: PERSONA_GENERATOR_PROMPT,
-            user: userPrompt,
-            temperature: TEMPERATURE_BALANCED,
-            maxTokens: personaTokenBudget(numPersonas),
-            purpose: "persona_generation_coverage",
-            listKey: "personas",
-            itemSchema: PERSONA_ITEM_SCHEMA,
-            label: "PersonaGenerator",
-          }),
-        );
+        let personas = await requestJsonList({
+          client: this.client,
+          model: this.model,
+          system: PERSONA_GENERATOR_PROMPT,
+          user: userPrompt,
+          temperature: TEMPERATURE_BALANCED,
+          maxTokens: personaTokenBudget(numPersonas),
+          purpose: "persona_generation_coverage",
+          listKey: "personas",
+          itemSchema: PERSONA_ITEM_SCHEMA,
+          parseItem: PERSONA_PARSE_SCHEMA,
+          label: "PersonaGenerator",
+        });
 
         // Validate coverage and fill gaps if needed
         personas = this.ensureStyleCoverage(personas, styles);
