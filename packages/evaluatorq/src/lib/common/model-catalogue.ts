@@ -294,7 +294,7 @@ async function loadCatalogue(
     host =
       client !== null && client !== undefined
         ? resolveResultsBaseUrl(client as never)
-        : resolveOrqHost({ includeDeprecatedRouterUrl: true });
+        : resolveOrqHost();
   } catch (error) {
     if (strict) throw error;
     console.warn(

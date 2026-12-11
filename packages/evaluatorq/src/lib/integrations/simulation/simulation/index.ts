@@ -28,7 +28,7 @@ import {
 } from "../../../common/thread-context.js";
 import type { AgentTarget, LLMCallConfig, Usage } from "../../../contracts.js";
 import { evaluatorq } from "../../../evaluatorq.js";
-import { resolveOrqHost } from "../../../orq-host.js";
+import { resolveSimulationHost } from "../../../orq-host.js";
 import { flushTracing, initTracingIfNeeded } from "../../../tracing/setup.js";
 import type { DataPoint, Evaluator, Job, Output } from "../../../types.js";
 import { OrqResponsesTarget } from "../../openresponses/target.js";
@@ -208,9 +208,8 @@ export async function simulate(
 // ---------------------------------------------------------------------------
 
 function uploadHost(uploadResults: boolean | undefined): string | undefined {
-  return uploadResults !== false && process.env.ORQ_API_KEY
-    ? resolveOrqHost({ includeDeprecatedRouterUrl: true })
-    : undefined;
+  const host = resolveSimulationHost();
+  return uploadResults !== false && process.env.ORQ_API_KEY ? host : undefined;
 }
 
 async function _simulateCore(

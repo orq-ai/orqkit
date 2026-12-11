@@ -23,10 +23,6 @@ import {
   resolveResultsBaseUrl,
 } from "../../../src/lib/common/llm-client.js";
 import {
-  getModelInfo,
-  modelsByProvider,
-} from "../../../src/lib/common/model-catalogue.js";
-import {
   addCliModels,
   exportCliModels,
   loadModelSettings,
@@ -579,7 +575,7 @@ roleSource("smart"); roleModel("smart"); roleModel("smart");`,
   });
 });
 
-test("proxy routing requires an explicit host only for platform operations", async () => {
+test("the LLM client ignores ROUTER_BASE_URL, as Python does", async () => {
   const names = ["ORQ_BASE_URL", "ROUTER_BASE_URL", "ORQ_API_KEY"];
   const saved = new Map(names.map((name) => [name, process.env[name]]));
   delete process.env.ORQ_BASE_URL;
@@ -587,34 +583,14 @@ test("proxy routing requires an explicit host only for platform operations", asy
   process.env.ORQ_API_KEY = "test-key";
   try {
     const resolved = await resolveLlmClient();
-    expect(resolved.client.baseURL).toBe("https://proxy.example/custom");
-    expect(() => resolveOrqHost({ includeDeprecatedRouterUrl: true })).toThrow(
-      "set ORQ_BASE_URL explicitly",
-    );
-    expect(() => resolveResultsBaseUrl(resolved.client)).toThrow(
-      "set ORQ_BASE_URL explicitly",
-    );
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
-    const fetchStub = Object.assign(
-      async () => {
-        throw new Error("Unexpected platform request");
-      },
-      { preconnect: globalThis.fetch.preconnect },
-    );
-    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(fetchStub);
-    try {
-      expect(await getModelInfo("fixture", resolved.client)).toBeNull();
-      expect(warn).toHaveBeenCalled();
-      await expect(
-        modelsByProvider(resolved.client, { strict: true }),
-      ).rejects.toThrow("set ORQ_BASE_URL explicitly");
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      fetchSpy.mockRestore();
-      warn.mockRestore();
-    }
+    expect(resolved.client.baseURL).toBe("https://my.orq.ai/v3/router");
+    expect(resolveResultsBaseUrl(resolved.client)).toBe("https://my.orq.ai");
     process.env.ORQ_BASE_URL = "https://platform.example/prefix";
-    expect(resolveResultsBaseUrl(resolved.client)).toBe(
+    const staging = await resolveLlmClient();
+    expect(staging.client.baseURL).toBe(
+      "https://platform.example/prefix/v3/router",
+    );
+    expect(resolveResultsBaseUrl(staging.client)).toBe(
       "https://platform.example/prefix",
     );
   } finally {

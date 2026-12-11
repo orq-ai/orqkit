@@ -9,10 +9,9 @@
  * - ORQ_DISABLE_TRACING=1 or ORQ_DISABLE_TRACING=true
  *
  * When ORQ_API_KEY is provided:
- * - Uses ORQ_BASE_URL, or else the deprecated ROUTER_BASE_URL, to derive the OTEL
- *   endpoint (my.*.orq.ai -> api.*.orq.ai/v2/otel)
- * - Falls back to https://api.orq.ai/v2/otel if neither is set
- * - Turns tracing off with a warning if the set one is not a valid URL
+ * - Sends traces to ORQ_BASE_URL + /v2/otel, the same host as the rest of the API
+ * - Falls back to https://my.orq.ai/v2/otel if ORQ_BASE_URL is not set
+ * - Turns tracing off with a warning if the host cannot be resolved
  * - Authorization header is automatically added with the API key
  *
  * Set ORQ_DEBUG=1 to enable debug logging for tracing setup.
@@ -55,39 +54,25 @@ export function isTracingEnabled(): boolean {
  *
  * Priority:
  * 1. OTEL_EXPORTER_OTLP_ENDPOINT - explicit endpoint override
- * 2. The Orq host (ORQ_BASE_URL, or the deprecated ROUTER_BASE_URL) - derive the API endpoint (e.g., my.orq.ai -> api.orq.ai)
- * 3. Default to production api.orq.ai when only ORQ_API_KEY is set
+ * 2. ORQ_BASE_URL - the Orq host with /v2/otel appended
+ * 3. Default to production my.orq.ai when only ORQ_API_KEY is set
  */
 export function getOtlpEndpoint(): string | undefined {
-  // Explicit endpoint takes precedence
   if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     return process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
   }
-
-  // If ORQ_API_KEY is set, derive endpoint from the configured host or use default
-  if (process.env.ORQ_API_KEY) {
-    try {
-      const baseUrl = resolveOrqHost({ includeDeprecatedRouterUrl: true });
-      // Transform my.*.orq.ai -> api.*.orq.ai/v2/otel
-      // e.g., https://my.staging.orq.ai -> https://api.staging.orq.ai/v2/otel
-      // e.g., https://my.orq.ai -> https://api.orq.ai/v2/otel
-      const url = new URL(baseUrl);
-      const host = url.host.replace(/^my\./, "api.");
-      const prefix = url.pathname.replace(/\/+$/, "");
-      return `${url.protocol}//${host}${prefix}/v2/otel`;
-    } catch (error) {
-      // Falling back to production here would send a staging user's key there.
-      console.warn(
-        error instanceof Error &&
-          error.message.includes("set ORQ_BASE_URL explicitly")
-          ? "Tracing is off: set ORQ_BASE_URL explicitly for platform operations."
-          : "Tracing is off: ORQ_BASE_URL or ROUTER_BASE_URL is not a valid URL.",
-      );
-      return undefined;
-    }
+  if (!process.env.ORQ_API_KEY) {
+    return undefined;
   }
-
-  return undefined;
+  try {
+    return `${resolveOrqHost()}/v2/otel`;
+  } catch (error) {
+    // Falling back to production here would send a staging user's key there.
+    console.warn(
+      `Tracing is off: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return undefined;
+  }
 }
 
 /**
