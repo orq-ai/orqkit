@@ -76,9 +76,9 @@ describe("agentKey targets", () => {
     expect(reasons[0]).not.toContain("no task id");
   }, 15_000);
 
-  test("reach the host of a ROUTER_BASE_URL set on its own", async () => {
+  test("reach the host of ORQ_BASE_URL", async () => {
     const { calls } = await run("wrap", {
-      ROUTER_BASE_URL: "https://staging.example/v3/router",
+      ORQ_BASE_URL: "https://staging.example",
     });
 
     expect(calls[0]?.serverURL).toBe("https://staging.example");
