@@ -115,3 +115,37 @@ export function pyFloat(value: number): string {
   }
   return String(value) + (Number.isInteger(value) ? ".0" : "");
 }
+
+const PY_DIGITS = String.raw`\d+(?:_\d+)*`;
+const PY_INT = new RegExp(String.raw`^[+-]?${PY_DIGITS}$`);
+const PY_FLOAT = new RegExp(
+  String.raw`^[+-]?(?:(?:${PY_DIGITS})(?:\.(?:${PY_DIGITS})?)?|\.${PY_DIGITS})(?:e[+-]?${PY_DIGITS})?$`,
+);
+
+/** Python's `float(text)`: null where it raises ValueError. */
+export function parsePythonFloat(text: string): number | null {
+  const t = text.trim().toLowerCase();
+  if (/^[+-]?nan$/.test(t)) return Number.NaN;
+  if (/^[+-]?(?:inf|infinity)$/.test(t))
+    return t.startsWith("-")
+      ? Number.NEGATIVE_INFINITY
+      : Number.POSITIVE_INFINITY;
+  if (!PY_FLOAT.test(t)) return null;
+  return Number(t.replaceAll("_", ""));
+}
+
+/** Python's `int(text)`: null where it raises ValueError. */
+export function parsePythonInt(text: string): number | null {
+  const t = text.trim();
+  if (!PY_INT.test(t)) return null;
+  return Number.parseInt(t.replaceAll("_", ""), 10);
+}
+
+/** Python's `int(value)` with a fallback in place of TypeError/ValueError. */
+export function coerceInt(value: unknown, def = 0): number {
+  if (typeof value === "number")
+    return Number.isFinite(value) ? Math.trunc(value) : def;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "string") return parsePythonInt(value) ?? def;
+  return def;
+}

@@ -1,5 +1,4 @@
 import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, sep } from "node:path";
 
 import { sessionDocument } from "./documents.js";
 import {
@@ -9,12 +8,8 @@ import {
   type SessionSummary,
 } from "./models.js";
 import { READERS } from "./readers.js";
-import { sessionRoots } from "./roots.js";
+import { inside, sessionRoots } from "./roots.js";
 
-const inside = (path: string, root: string): boolean => {
-  const rel = relative(root, path);
-  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
-};
 async function resolveSession(
   ref: SessionRef,
 ): Promise<{ path: string; summary: SessionSummary }> {

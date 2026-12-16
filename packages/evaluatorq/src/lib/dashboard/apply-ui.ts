@@ -4,7 +4,7 @@ import {
   type ApplyRecommendationsResult,
   collectRecommendations,
 } from "../common/apply.js";
-import { writePrivateAtomic } from "../common/private-files.js";
+import { writeAtomic } from "../common/private-files.js";
 import { pythonJsonDumps } from "../common/python-json.js";
 import { esc } from "../common/reports/html-helpers.js";
 import { pyFixed } from "../common/reports/number-format.js";
@@ -264,9 +264,7 @@ export function recordAppliedOnReport(
       }
     }
     raw[field] = existing;
-    await writePrivateAtomic(path, pythonJsonDumps(raw), {
-      privateDirectory: false,
-    });
+    await writeAtomic(path, pythonJsonDumps(raw));
   };
   const next = recordChain.then(run, run);
   recordChain = next.catch(() => undefined);

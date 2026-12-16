@@ -332,6 +332,7 @@ describe("simulate", () => {
     });
 
     const log = spyOn(console, "log").mockImplementation(() => {});
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       await simulate({
         evaluationName: "upload",
@@ -339,11 +340,15 @@ describe("simulate", () => {
         datapoints: [datapoint("a")],
         targetCallback: async () => "reply",
       });
-      expect(String(log.mock.calls[0]?.[0])).toContain(
+      expect(String(warn.mock.calls[0]?.[0])).toContain(
         'Uploading simulation transcripts to https://my.orq.ai as experiment "upload"',
       );
+      expect(
+        log.mock.calls.some((c) => String(c[0]).includes("Uploading")),
+      ).toBe(false);
     } finally {
       log.mockRestore();
+      warn.mockRestore();
     }
 
     expect(fetchSpy).toHaveBeenCalled();

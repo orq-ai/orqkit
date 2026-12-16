@@ -9,7 +9,7 @@ import {
   renderTranscriptFragment,
   type SimulationEntryView,
 } from "../common/reports/sim-detail.js";
-import { codepointCompare, pythonStrip } from "../common/sanitize.js";
+import { codepointCompare } from "../common/sanitize.js";
 import {
   simulationCohortId,
   simulationIndividualEntries,
@@ -44,15 +44,8 @@ const SIZES = [5, 10, 25];
 export function coerceSimulationPageSize(
   raw: string | number | null | undefined,
 ): number {
-  let n: number;
-  if (typeof raw === "number") n = Math.trunc(raw);
-  else if (
-    typeof raw === "string" &&
-    /^[+-]?\d(?:_?\d)*$/.test(pythonStrip(raw))
-  )
-    n = Number(pythonStrip(raw).replaceAll("_", ""));
-  else return 5;
-  return SIZES.includes(n) ? n : 5;
+  const n = typeof raw === "number" ? Math.trunc(raw) : pyInt(raw);
+  return n !== null && SIZES.includes(n) ? n : 5;
 }
 function hxControl(
   rid: string,

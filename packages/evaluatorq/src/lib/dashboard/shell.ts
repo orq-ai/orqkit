@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { esc, loadCss } from "../common/reports/html-helpers.js";
 import { loadDashboardSettings } from "../trace-finder/settings.js";
-import { STATIC_DIR } from "./static-assets.js";
+import { contentVersion, STATIC_DIR } from "./static-assets.js";
 import { headAssets, PAIRWISE_ICON_PATH, SURFACE_LABELS } from "./view.js";
 
 const readStatic = (name: string, encoding: "utf8" | "base64") => {
@@ -25,10 +24,7 @@ export function dashboardCss(): string {
 }
 
 export function dashboardCssVersion(): string {
-  cssVersion ??= createHash("sha256")
-    .update(dashboardCss())
-    .digest("hex")
-    .slice(0, 12);
+  cssVersion ??= contentVersion(dashboardCss());
   return cssVersion;
 }
 
@@ -123,12 +119,6 @@ const NAV: readonly [string, string, string, string][] = [
   ],
   ["find", "Trace search", "/find", FIND_ICON],
   ["traces", "Traces", "/traces", TRACE_ICON],
-  [
-    "insights",
-    "Insights",
-    "/insights",
-    '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 6-7"/>',
-  ],
   [
     "settings",
     "Settings",

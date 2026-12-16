@@ -74,6 +74,31 @@ describe("eq dashboard", () => {
     });
   }
 
+  it("loads the launch directory .env before building the finder", async () => {
+    const dir = await tmp();
+    await writeFile(join(dir, ".env"), "EVALUATORQ_FINDER_WINDOW_DAYS=45\n");
+    delete process.env.EVALUATORQ_FINDER_WINDOW_DAYS;
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      let seen: string | undefined;
+      const h = harness();
+      await executeDashboard(
+        { noBrowser: true },
+        {
+          ...h.io,
+          createFinder: async () => {
+            seen = process.env.EVALUATORQ_FINDER_WINDOW_DAYS;
+            return finder;
+          },
+        },
+      );
+      expect(seen).toBe("45");
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it("passes the port through", async () => {
     const h = harness();
     await executeDashboard({ port: 8125, noBrowser: true }, h.io);

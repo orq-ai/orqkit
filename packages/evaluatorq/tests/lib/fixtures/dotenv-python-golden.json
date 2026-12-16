@@ -121,6 +121,87 @@
       "expected": {
         "EQ_PARITY_K": ""
       }
+    },
+    {
+      "name": "quoted eq hash",
+      "text": "EQ_PARITY_K=\"a=b#c\"\nEQ_PARITY_A='x # y=z'\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "a=b#c",
+        "EQ_PARITY_A": "x # y=z"
+      }
+    },
+    {
+      "name": "export quoted",
+      "text": "export EQ_PARITY_K=\"v=1 # not comment\" # real\nexport EQ_PARITY_A=2\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "v=1 # not comment",
+        "EQ_PARITY_A": "2"
+      }
+    },
+    {
+      "name": "comments",
+      "text": "# top\n  # indented\nEQ_PARITY_K=v # c\n#EQ_PARITY_A=no\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "v"
+      }
+    },
+    {
+      "name": "empty values",
+      "text": "EQ_PARITY_K=\"\"\nEQ_PARITY_A=''\nEQ_PARITY_B=\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "",
+        "EQ_PARITY_A": "",
+        "EQ_PARITY_B": ""
+      }
+    },
+    {
+      "name": "crlf comments",
+      "text": "# c\r\nEQ_PARITY_K=\"a=b\"\r\nEQ_PARITY_A=x # c\r\n\r\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "a=b",
+        "EQ_PARITY_A": "x"
+      }
+    },
+    {
+      "name": "dup quoted",
+      "text": "EQ_PARITY_K=\"one\"\nEQ_PARITY_K='two'\nEQ_PARITY_A=${EQ_PARITY_K}\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "two",
+        "EQ_PARITY_A": "two"
+      }
+    },
+    {
+      "name": "equals in unquoted",
+      "text": "EQ_PARITY_K=a=b=c\nEQ_PARITY_A=http://h/?q=1#frag\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "a=b=c",
+        "EQ_PARITY_A": "http://h/?q=1#frag"
+      }
+    },
+    {
+      "name": "tab before hash",
+      "text": "EQ_PARITY_K=a\t#c\nEQ_PARITY_A=b#c\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "a",
+        "EQ_PARITY_A": "b#c"
+      }
+    },
+    {
+      "name": "escaped single",
+      "text": "EQ_PARITY_K='it\\'s'\nEQ_PARITY_A='a\\\\b'\n",
+      "environment": {},
+      "expected": {
+        "EQ_PARITY_K": "it's",
+        "EQ_PARITY_A": "a\\b"
+      }
     }
   ]
 }

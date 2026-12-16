@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { z as z4 } from "zod/v4";
+import { z } from "zod/v4";
 
 import { duplicateJudgesMessage } from "../common/jury.js";
 import { clientRoutesThroughOrq } from "../common/llm-client.js";
@@ -144,17 +143,17 @@ export class EvaluatorConfig extends LLMCallConfig {
 }
 export const RedTeamRecommendationConfigSchema =
   RecommendationConfigBaseSchema.extend({
-    maxSuggestions: z4.number().int().min(1).default(5),
-    maxTokens: z4.number().int().min(1).default(1500),
-    maxAreas: z4.number().int().min(1).default(5),
-    maxAttacks: z4.number().int().min(1).default(10),
-    maxAttackChars: z4.number().int().min(100).default(200000),
-    maxExplanationChars: z4.number().int().min(50).default(300),
-    condenseAboveChars: z4.number().int().min(100).default(1000),
-    condenseMaxTokens: z4.number().int().min(1).default(10000),
-    maxAreaPromptChars: z4.number().int().min(1000).default(400000),
+    maxSuggestions: z.number().int().min(1).default(5),
+    maxTokens: z.number().int().min(1).default(1500),
+    maxAreas: z.number().int().min(1).default(5),
+    maxAttacks: z.number().int().min(1).default(10),
+    maxAttackChars: z.number().int().min(100).default(200000),
+    maxExplanationChars: z.number().int().min(50).default(300),
+    condenseAboveChars: z.number().int().min(100).default(1000),
+    condenseMaxTokens: z.number().int().min(1).default(10000),
+    maxAreaPromptChars: z.number().int().min(1000).default(400000),
   }).strict();
-export type RedTeamRecommendationConfigInput = z4.input<
+export type RedTeamRecommendationConfigInput = z.input<
   typeof RedTeamRecommendationConfigSchema
 >;
 export class RedTeamRecommendationConfig {

@@ -109,12 +109,6 @@
       "import": "./dist/lib/trace-finder/index.js",
       "default": "./dist/lib/trace-finder/index.js"
     },
-    "./insights": {
-      "development": "./src/lib/insights/index.ts",
-      "types": "./dist/lib/insights/index.d.ts",
-      "import": "./dist/lib/insights/index.js",
-      "default": "./dist/lib/insights/index.js"
-    },
     "./local-sessions": {
       "development": "./src/lib/local-sessions/index.ts",
       "types": "./dist/lib/local-sessions/index.d.ts",
@@ -163,9 +157,6 @@
       "import": "./dist/lib/contracts.js",
       "default": "./dist/lib/contracts.js"
     }
-  },
-  "engines": {
-    "node": ">=22.13"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=0.60.0",

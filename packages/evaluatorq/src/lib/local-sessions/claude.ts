@@ -1,4 +1,4 @@
-import { basename, dirname, relative, sep } from "node:path";
+import { basename, dirname, sep } from "node:path";
 
 import { toolResultToText } from "../common/messages.js";
 import {
@@ -10,13 +10,15 @@ import {
   reasoning,
   userText,
 } from "./items.js";
-import { parseSession, type SessionRecord, summarizeSession } from "./jsonl.js";
+import {
+  obj,
+  parseSession,
+  type SessionRecord,
+  summarizeSession,
+} from "./jsonl.js";
 import type { SessionSummary } from "./models.js";
+import { inside } from "./roots.js";
 
-const obj = (value: unknown): SessionRecord =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as SessionRecord)
-    : {};
 const content = (record: SessionRecord): unknown => obj(record.message).content;
 function prompt(record: SessionRecord): string | null {
   if (record.type !== "user" || record.isMeta || record.isCompactSummary)
@@ -48,7 +50,7 @@ export function isClaudeSessionPath(path: string, root: string): boolean {
     return (
       basename(projects) === "projects" &&
       parts.includes(".claude") &&
-      !relative(root, path).startsWith("..")
+      inside(path, root)
     );
   return projects === root;
 }

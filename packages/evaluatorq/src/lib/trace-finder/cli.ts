@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 
+import { DEFAULT_ORQ_BASE_URL } from "../common/env-config.js";
 import { resolveLlmClient } from "../common/llm-client.js";
 import { addCliModels } from "../common/model-roles.js";
 import {
@@ -95,6 +96,12 @@ const nativeFacet = (name: string) =>
   >;
 const number = (value: number) =>
   String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export function profileHost(
+  profile: Pick<OrqProfile, "server"> | undefined,
+): string | undefined {
+  return profile ? (profile.server ?? DEFAULT_ORQ_BASE_URL) : undefined;
+}
+
 export function findFiltersText(
   facets: FacetSelection,
   numeric: NumericFilters,
@@ -311,7 +318,7 @@ export async function executeFind(
         `Orq profile '${profileName}' has a masked key that evaluatorq cannot read. Run \`orq doctor --fix\` or use ORQ_API_KEY.`,
       );
   }
-  const host = profile?.server ?? undefined,
+  const host = profileHost(profile),
     orq = await resolveOrqClient(profile?.apiKey, host),
     resolved = await resolveLlmClient(null, {
       extraApiKey: profile?.apiKey,

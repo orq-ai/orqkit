@@ -7,7 +7,7 @@ import {
   exportCliModels,
   parseOverrides,
 } from "../common/model-roles.js";
-import { serve } from "./launch.js";
+import { loadLocalEnv, serve } from "./launch.js";
 import { FinderState } from "./trace-finder/routes.js";
 
 export const DASHBOARD_HELP = `Launch the dashboard (preview \u2014 still in development).
@@ -82,6 +82,7 @@ export async function executeDashboard(
   args: DashboardArguments,
   io: DashboardIO,
 ): Promise<number> {
+  loadLocalEnv();
   for (const [key, flag, min, max] of BOUNDS) {
     const value = args[key] as number | undefined;
     if (

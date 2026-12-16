@@ -337,9 +337,33 @@ describe("routes", () => {
         (await get(roots, `/compare/sim?a=${rid("good")}&b=${rid("broken")}`))
           .status,
       ).toBe(422);
+      expect(
+        (
+          await get(
+            roots,
+            `/compare/sim/transcript?a=${rid("good")}&b=${rid("broken")}&ia=0&ib=0`,
+          )
+        ).status,
+      ).toBe(422);
     } finally {
       console.warn = original;
     }
+  });
+
+  it("is 404 for an unknown run or conversation index in the transcript", async () => {
+    const { roots, rid } = standard();
+    const unknown = await get(
+      roots,
+      `/compare/sim/transcript?a=${rid("a")}&b=deadbeef&ia=0&ib=0`,
+    );
+    expect(unknown.status).toBe(404);
+    expect(await unknown.text()).toContain("Run not found.");
+    const missing = await get(
+      roots,
+      `/compare/sim/transcript?a=${rid("a")}&b=${rid("b")}&ia=99&ib=0`,
+    );
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain("No conversation at that index.");
   });
 
   it("is 400 for an invalid transcript index", async () => {

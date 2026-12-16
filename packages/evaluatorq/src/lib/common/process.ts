@@ -1,10 +1,20 @@
 import { type ChildProcess, spawnSync } from "node:child_process";
-import { sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, join, sep } from "node:path";
 
 export function isRelativeTo(path: string, root: string): boolean {
   return (
     path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
   );
+}
+
+export function resolveLoose(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(resolveLoose(parent), basename(path));
+  }
 }
 
 function killChild(child: ChildProcess): void {

@@ -12,8 +12,12 @@ import {
   type RunSummary,
 } from "../../contracts.js";
 import { getSimulationRunsDir } from "../../integrations/simulation/run-store.js";
+import { wilsonInterval } from "../../pairwise-reports/stats.js";
 import { getPairwiseRunsDir } from "../../pairwise-run.js";
 import { getRedteamRunsDir } from "../../redteam/run-store.js";
+import { pythonFixed } from "../jury.js";
+import { LruCache } from "../lru.js";
+import { isRecord } from "../records.js";
 import {
   iterReportFiles,
   listManifests,
@@ -51,7 +55,7 @@ export function reportId(path: string): string {
 
 // Like Python's Path.resolve(): symlinks in the existing prefix still resolve
 // after the file itself is gone, so a deleted report keeps its id.
-function canonicalPath(path: string): string {
+export function canonicalPath(path: string): string {
   const absolute = resolvePath(path);
   try {
     return realpathSync(absolute);
@@ -67,24 +71,17 @@ export function defaultRoots(): string[] {
   return [getRedteamRunsDir(), getSimulationRunsDir(), getPairwiseRunsDir()];
 }
 
-const JSON_CACHE_SIZE = 64;
-const jsonCache = new Map<string, { mtimeNs: bigint; data: unknown }>();
+const jsonCache = new LruCache<string, { mtimeNs: bigint; data: unknown }>(64);
 
 export async function readJsonCached(path: string): Promise<unknown> {
   const key = canonicalPath(path);
   const { mtimeNs } = await stat(key, { bigint: true });
   const hit = jsonCache.get(key);
   if (hit && hit.mtimeNs === mtimeNs) {
-    jsonCache.delete(key);
-    jsonCache.set(key, hit);
     return structuredClone(hit.data);
   }
   const data: unknown = JSON.parse(await readFile(key, "utf8"));
   jsonCache.set(key, { mtimeNs, data });
-  if (jsonCache.size > JSON_CACHE_SIZE) {
-    const oldest = jsonCache.keys().next().value;
-    if (oldest !== undefined) jsonCache.delete(oldest);
-  }
   return structuredClone(data);
 }
 
@@ -109,15 +106,12 @@ export function sniffKind(data: ReportData): ReportSurface | null {
   return null;
 }
 
-const isReportObject = (parsed: unknown): parsed is ReportData =>
-  typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
-
 export async function loadSurface(
   path: string,
 ): Promise<[ReportSurface | null, ReportData]> {
   try {
     const parsed = await readJsonCached(path);
-    if (!isReportObject(parsed)) {
+    if (!isRecord(parsed)) {
       return [null, {}];
     }
     return [sniffKind(parsed), parsed];
@@ -145,18 +139,6 @@ const stringOr = (...values: unknown[]): string | null => {
   return null;
 };
 
-function wilsonLower(k: number, n: number, z = 1.96): number {
-  if (n === 0) {
-    return 0;
-  }
-  const p = k / n;
-  const denom = 1 + (z * z) / n;
-  const centre = (p + (z * z) / (2 * n)) / denom;
-  const half =
-    (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
-  return Math.max(0, centre - half);
-}
-
 function pairwiseHeadline(data: ReportData): string {
   const rawEntries = data.entries;
   const entries = Array.isArray(rawEntries) ? rawEntries : [];
@@ -164,15 +146,8 @@ function pairwiseHeadline(data: ReportData): string {
   let aWins = 0;
   let bWins = 0;
   for (const entry of entries) {
-    if (
-      typeof entry === "object" &&
-      entry !== null &&
-      !Array.isArray(entry) &&
-      typeof (entry as ReportData).comparison === "object" &&
-      (entry as ReportData).comparison !== null &&
-      !Array.isArray((entry as ReportData).comparison)
-    ) {
-      const comparison = (entry as ReportData).comparison as ReportData;
+    if (isRecord(entry) && isRecord(entry.comparison)) {
+      const comparison = entry.comparison;
       if (comparison.winner === "A") {
         aWins++;
       } else if (comparison.winner === "B") {
@@ -194,9 +169,9 @@ function pairwiseHeadline(data: ReportData): string {
       data[bLeads ? "labelB" : "labelA"],
       data[bLeads ? "label_b" : "label_a"],
     ) ?? (bLeads ? "B" : "A");
-  const low = wilsonLower(Math.max(aWins, bWins), decided);
+  const { low } = wilsonInterval(Math.max(aWins, bWins), decided);
   const tooClose = low > 0.5 ? "" : " · too close";
-  const share = Math.round((Math.max(aWins, bWins) / decided) * 100);
+  const share = pythonFixed((Math.max(aWins, bWins) / decided) * 100, 0);
   headline += ` · ${label} leads ${share}%${tooClose}`;
   return headline;
 }
@@ -356,20 +331,22 @@ async function reportSummary(
   }
 }
 
-export async function scan(
-  runsDirs: string | string[] = [],
-): Promise<ReportCard[]> {
+function resolveRoots(runsDirs: string | string[]): string[] {
   const given = Array.isArray(runsDirs) ? runsDirs : [runsDirs];
   const roots = given.length > 0 ? given : defaultRoots();
   const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const root of roots) {
+  return roots.filter((root) => {
     const resolved = canonicalPath(root);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      deduped.push(root);
-    }
-  }
+    if (seen.has(resolved)) return false;
+    seen.add(resolved);
+    return true;
+  });
+}
+
+export async function scan(
+  runsDirs: string | string[] = [],
+): Promise<ReportCard[]> {
+  const deduped = resolveRoots(runsDirs);
   const cards: ReportCard[] = [];
   for (const runsDir of deduped) {
     for (const record of await listRunRecords(runsDir)) {
@@ -396,17 +373,7 @@ export interface Fingerprint {
 export async function fingerprint(
   runsDirs: string | string[] = [],
 ): Promise<Fingerprint> {
-  const given = Array.isArray(runsDirs) ? runsDirs : [runsDirs];
-  const roots = given.length > 0 ? given : defaultRoots();
-  const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const root of roots) {
-    const resolved = canonicalPath(root);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      deduped.push(root);
-    }
-  }
+  const deduped = resolveRoots(runsDirs);
   let count = 0;
   let newest = 0n;
   const stamps: Array<[bigint, bigint]> = [];

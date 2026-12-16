@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { DASHBOARD_HELP } from "@orq-ai/evaluatorq/dashboard";
+
 const entry = new URL("../src/bin/cli.ts", import.meta.url).pathname;
 let home: string;
 
@@ -61,11 +63,6 @@ test("agent-sessions passes its filters through and prints JSON", () => {
 
 test.each([
   [["agent-sessions", "--from", "2026-13-01"], "invalid session date"],
-  [["insights", "--source", "codex"], "session filters require --sessions"],
-  [
-    ["insights", "--query", "a", "--from-finder", "f.json"],
-    "mutually exclusive",
-  ],
 ])("usage errors exit 2: %p", (args, message) => {
   const run = orq(...args);
   expect(run.status).toBe(2);
@@ -75,7 +72,7 @@ test.each([
 test("dashboard usage errors exit 2 while other commands keep Commander's 1", () => {
   const help = orq("dashboard", "--help");
   expect(help.status).toBe(0);
-  expect(help.stdout).toContain("Launch the dashboard");
+  expect(help.stdout).toContain(DASHBOARD_HELP);
   expect(orq("dashboard", "--port", "x").status).toBe(2);
   expect(orq("find", "--no-such-flag", "q").status).toBe(1);
 });

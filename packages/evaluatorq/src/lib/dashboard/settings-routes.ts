@@ -14,6 +14,7 @@ import {
 import { MissingLLMCredentialsError } from "../common/llm-client.js";
 import { type ModelKind, modelsByProvider } from "../common/model-catalogue.js";
 import { listOrqProfiles, type OrqProfile } from "../common/orq-client.js";
+import { camelToSnake } from "../common/python-json.js";
 import {
   AUTH_SETTINGS_FIELDS,
   credentialFingerprint,
@@ -27,6 +28,8 @@ import {
   type DashboardAuth,
   resolveDashboardAuth as resolveAuth,
 } from "./auth.js";
+import { camel } from "./facet-picker.js";
+import { pyInt } from "./format.js";
 import { htmlResponse as html } from "./http.js";
 import { catalogueClient } from "./model-choices.js";
 import {
@@ -44,6 +47,7 @@ import {
   oauthSessionField,
   settingsBody,
   settingsModelControl,
+  stripSlash,
 } from "./view.js";
 
 type Row = Record<string, unknown>;
@@ -85,16 +89,10 @@ const AUTH_INPUTS = [
   "orq_stored_key_host",
 ];
 
-const snake = (key: string): string =>
-  key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-const camel = (key: string): string =>
-  key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
-const stripSlash = (value: string): string => value.replace(/\/+$/, "");
-
 export function settingsValues(settings: DashboardSettings): Row {
   return Object.fromEntries(
     Object.entries(settings.toJSON()).map(([key, value]) => [
-      snake(key),
+      camelToSnake(key),
       value,
     ]),
   );
@@ -132,7 +130,6 @@ export async function settingsConfig(
   for (const [label, name] of [
     ["ORQ API key", "ORQ_API_KEY"],
     ["OpenAI API key", "OPENAI_API_KEY"],
-    ["Anthropic API key", "ANTHROPIC_API_KEY"],
   ] as const)
     config.push([label, env.get(name)?.value || "not set"]);
   const host = await resolveBaseUrl();
@@ -220,10 +217,7 @@ function submittedValues(form: FormData, current: DashboardSettings): Row {
     inspector === "on" || inspector === "true";
   const rawCap = formText(form, "trace_input_chars");
   if (rawCap === null) values.trace_input_chars = current.traceInputChars;
-  else
-    values.trace_input_chars = /^\s*[+-]?\d+\s*$/.test(rawCap)
-      ? Number.parseInt(rawCap, 10)
-      : rawCap;
+  else values.trace_input_chars = pyInt(rawCap) ?? rawCap;
   values.window_days = current.windowDays;
   values.limit = current.limit;
   values.parallelism = current.parallelism;
@@ -261,10 +255,7 @@ function changedFieldsFor(
     let normalized: unknown = value;
     if (name === "compression_inspector_enabled")
       normalized = value === "on" || value === "true";
-    else if (typeof was === "number")
-      normalized = /^\s*[+-]?\d+\s*$/.test(value ?? "")
-        ? Number.parseInt(value as string, 10)
-        : value;
+    else if (typeof was === "number") normalized = pyInt(value) ?? value;
     else if (was === null && name.endsWith("_model"))
       normalized = (value ?? "").trim() || null;
     if (normalized !== was) changed.add(name);
@@ -284,7 +275,7 @@ function validationErrors(error: unknown): Record<string, string> | null {
   const errors: Record<string, string> = {};
   for (const issue of error.issues) {
     const head = issue.path[0];
-    errors[head === undefined ? "form" : snake(String(head))] =
+    errors[head === undefined ? "form" : camelToSnake(String(head))] =
       issue.message || "Invalid value";
   }
   return errors;

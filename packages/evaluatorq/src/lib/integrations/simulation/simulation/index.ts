@@ -99,7 +99,7 @@ import type {
   SimulationResult,
   TargetCallback,
 } from "../types.js";
-import { usageDetails } from "../usage.js";
+import { addUsage, usageDetails } from "../usage.js";
 import { generateDatapoint } from "../utils/prompt-builders.js";
 
 // ---------------------------------------------------------------------------
@@ -550,7 +550,7 @@ async function _simulateCore(
   let primaryFailed = false;
   let cleanupFailed = false;
   if (orqHost) {
-    console.log(
+    console.warn(
       `Uploading simulation transcripts to ${orqHost} as experiment "${evaluationName}". Pass uploadResults: false to keep them local.`,
     );
   }
@@ -647,22 +647,20 @@ async function _simulateCore(
   ]);
 
   // Record aggregate token usage on the pipeline span
-  const totalUsage = results.reduce(
-    (acc, r) => ({
-      prompt: acc.prompt + (r.token_usage?.prompt_tokens ?? 0),
-      completion: acc.completion + (r.token_usage?.completion_tokens ?? 0),
-      total: acc.total + (r.token_usage?.total_tokens ?? 0),
-    }),
-    {
-      prompt: generationUsage?.inputTokens ?? 0,
-      completion: generationUsage?.outputTokens ?? 0,
-      total: generationUsage?.totalTokens ?? 0,
-    },
-  );
+  const totalUsage = {
+    prompt_tokens: generationUsage?.inputTokens ?? 0,
+    completion_tokens: generationUsage?.outputTokens ?? 0,
+    total_tokens: generationUsage?.totalTokens ?? 0,
+  };
+  for (const r of results) {
+    if (r.token_usage) {
+      addUsage(totalUsage, r.token_usage);
+    }
+  }
   recordTokenUsage(pipelineSpan, {
-    promptTokens: totalUsage.prompt,
-    completionTokens: totalUsage.completion,
-    totalTokens: totalUsage.total,
+    promptTokens: totalUsage.prompt_tokens,
+    completionTokens: totalUsage.completion_tokens,
+    totalTokens: totalUsage.total_tokens,
   });
 
   setSpanAttrs(pipelineSpan, {

@@ -11,10 +11,14 @@ import {
   fingerprint,
   loadSurface,
   type ReportCard,
+  resolveManifest,
   scan,
 } from "../common/dashboard/library.js";
 import { LruCache } from "../common/lru.js";
-import { listManifests } from "../common/run-manifest.js";
+import {
+  parsePythonFloat,
+  parsePythonInt,
+} from "../common/reports/number-format.js";
 import { pythonJson } from "../formats/json.js";
 import { rebuildFilteredReport } from "../redteam/reports/summary.js";
 import { type ApplyRouteDeps, applyRoutes } from "./apply-routes.js";
@@ -22,8 +26,7 @@ import { authStatus } from "./auth.js";
 import { compressionInspectorRoutes } from "./compression-inspector.js";
 import { applyOrAll, FILTERS, parseSelections } from "./filters.js";
 import { pyInt } from "./format.js";
-import { htmlResponse as html } from "./http.js";
-import { type InsightsRouteDeps, insightsRoutes } from "./insights-routes.js";
+import { htmlResponse as html, textResponse as text } from "./http.js";
 import { landing, redteamOverview, runRows, simOverview } from "./metrics.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
 import { comparePairwiseRoute } from "./pairwise-compare.js";
@@ -73,14 +76,6 @@ import {
   simOverviewBody,
 } from "./view.js";
 
-export { defaultRoots };
-
-const text = (body: string, status: number) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
-
 const attachment = (body: string, type: string, filename: string) =>
   new Response(body, {
     headers: {
@@ -91,9 +86,7 @@ const attachment = (body: string, type: string, filename: string) =>
 
 export function paging(query: URLSearchParams): [number, number] {
   const int = (raw: string | null, fallback: number) =>
-    raw !== null && /^\s*[+-]?\d+\s*$/.test(raw)
-      ? Number.parseInt(raw, 10)
-      : fallback;
+    (raw === null ? null : parsePythonInt(raw)) ?? fallback;
   const pg = int(query.get("page"), 1);
   let perPage = int(query.get("per_page"), RUN_PAGE_SIZES[0] as number);
   if (!RUN_PAGE_SIZES.includes(perPage)) perPage = RUN_PAGE_SIZES[0] as number;
@@ -110,8 +103,7 @@ export function csvSafe(value: unknown): unknown {
 }
 
 function isPyFloat(value: string): boolean {
-  const s = value.trim().replaceAll("_", "");
-  return /^[+-]?((\d+\.?\d*|\.\d+)(e[+-]?\d+)?|inf(inity)?|nan)$/i.test(s);
+  return parsePythonFloat(value) !== null;
 }
 
 function csvCell(value: unknown): string {
@@ -153,15 +145,6 @@ async function indexedScan(roots: string[]): Promise<ReportCard[]> {
 async function resolvePath(rid: string, roots: string[]) {
   const card = (await indexedScan(roots)).find((c) => c.id === rid && c.path);
   return card?.path ?? null;
-}
-
-async function resolveManifest(rid: string, roots: string[]) {
-  const card = (await indexedScan(roots)).find((c) => c.id === rid && !c.path);
-  if (!card) return null;
-  for (const root of roots)
-    for (const m of await listManifests(root))
-      if (!m.reportPath && card.name === m.runName) return m;
-  return null;
 }
 
 async function loadReport(rid: string, roots: string[]) {
@@ -470,7 +453,6 @@ export function createDashboardHandler(
     finder?: FinderState | null;
     settings?: SettingsRouteDeps;
     apply?: ApplyRouteDeps;
-    insights?: InsightsRouteDeps;
   } = {},
 ): (req: Request) => Promise<Response> {
   const roots = () => options.roots ?? defaultRoots();
@@ -485,10 +467,6 @@ export function createDashboardHandler(
     roots: () => options.roots ?? null,
     finder: options.finder ?? null,
     ...options.apply,
-  });
-  const insights = insightsRoutes({
-    finder: options.finder ?? null,
-    ...options.insights,
   });
   const handler = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
@@ -508,8 +486,6 @@ export function createDashboardHandler(
     if (configured) return configured;
     const applied = await apply(req, url);
     if (applied) return applied;
-    const insight = await insights(req, url);
-    if (insight) return insight;
     if (method === "GET" && path === "/") return index(url, roots());
     if (method === "GET" && path === "/auth/status")
       return Response.json(await authStatus());
