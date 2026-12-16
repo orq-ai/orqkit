@@ -8,7 +8,7 @@
 import type OpenAI from "openai";
 import { z } from "zod/v4";
 
-import { criterionIdFor } from "../criteria.js";
+import { criterionIdFor, criterionIndexOf } from "../criteria.js";
 import type {
   ChatMessage,
   Criterion,
@@ -171,9 +171,6 @@ For EVERY evaluation (continue or finish), also assess the agent's LAST response
 - factual_accuracy: If GROUND TRUTH is provided below, score how accurate the agent's response is against it (0.0=wrong, 1.0=correct). Use null if no ground truth.
 
 You MUST call one of the provided tools to make your decision.`;
-
-const CRITERION_PREFIX = "criteria_";
-const CRITERION_ID_PATTERN = /^criteria_\d+$/;
 
 // ---------------------------------------------------------------------------
 // JudgeAgent configuration
@@ -410,7 +407,7 @@ export class JudgeAgent extends BaseAgent {
         );
         continue;
       }
-      const index = Number(verdict.criterion_id.slice(CRITERION_PREFIX.length));
+      const index = criterionIndexOf(verdict.criterion_id) as number;
       if (verdicts.has(index)) {
         console.warn(
           `JudgeAgent: duplicate verdict for ${verdict.criterion_id}, keeping the last`,
@@ -445,11 +442,8 @@ export class JudgeAgent extends BaseAgent {
     if (typeof id !== "string" || typeof occurred !== "boolean") {
       return null;
     }
-    if (!CRITERION_ID_PATTERN.test(id)) {
-      return null;
-    }
-    const index = Number(id.slice(CRITERION_PREFIX.length));
-    if (index >= this.criteria.length || criterionIdFor(index) !== id) {
+    const index = criterionIndexOf(id);
+    if (index === null || index >= this.criteria.length) {
       return null;
     }
     return {
@@ -472,11 +466,11 @@ export class JudgeAgent extends BaseAgent {
   private violatedIds(verdicts: CriterionVerdict[] | null): string[] {
     return (verdicts ?? [])
       .filter((verdict) => {
-        const index = Number(
-          verdict.criterion_id.slice(CRITERION_PREFIX.length),
-        );
+        const index = criterionIndexOf(verdict.criterion_id);
         return (
-          verdict.occurred && this.criteria[index]?.type === "must_not_happen"
+          verdict.occurred &&
+          index !== null &&
+          this.criteria[index]?.type === "must_not_happen"
         );
       })
       .map((verdict) => verdict.criterion_id);

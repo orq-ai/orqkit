@@ -10,6 +10,7 @@ import type {
   SimulationResult,
 } from "../types.js";
 import { generateDatapoint } from "../utils/prompt-builders.js";
+import { addUsage } from "..//utils/usage.js";
 import {
   errorResult,
   type SimulationRunner,
@@ -78,12 +79,7 @@ export async function runSimulationInput(
     timeoutMs,
   );
   const usage = firstMessages.getUsage();
-  result.token_usage = {
-    prompt_tokens: result.token_usage.prompt_tokens + usage.prompt_tokens,
-    completion_tokens:
-      result.token_usage.completion_tokens + usage.completion_tokens,
-    total_tokens: result.token_usage.total_tokens + usage.total_tokens,
-  };
+  addUsage(result.token_usage, usage);
   return result;
 }
 

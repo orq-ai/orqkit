@@ -15,6 +15,7 @@ import {
   buildPersonaSystemPrompt,
   buildScenarioUserContext,
 } from "../utils/prompt-builders.js";
+import { addUsage } from "..//utils/usage.js";
 import { SimulationGenerationError } from "./structured-call.js";
 
 // Temperature setting for message generation
@@ -184,9 +185,7 @@ Keep it natural - this is how they would actually open a conversation.`;
           );
 
           if (response.usage) {
-            this.usage.prompt_tokens += response.usage.prompt_tokens;
-            this.usage.completion_tokens += response.usage.completion_tokens;
-            this.usage.total_tokens += response.usage.total_tokens;
+            addUsage(this.usage, response.usage);
           }
           const choice = response.choices[0];
           if (choice?.finish_reason === "length") {

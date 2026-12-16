@@ -3,7 +3,7 @@ import { Effect, pipe } from "effect";
 import type { Orq } from "@orq-ai/node";
 
 import { processDataPointEffect } from "./effects.js";
-import { resolveOrqHost } from "./orq-host.js";
+import { resolveOrqHostParam } from "./orq-host.js";
 import {
   ProgressService,
   ProgressServiceLive,
@@ -174,7 +174,7 @@ export async function evaluatorq(
 ): Promise<EvaluatorqResult> {
   const orqHost =
     params.sendResults !== false && process.env.ORQ_API_KEY
-      ? (params.baseUrl ?? resolveOrqHost())
+      ? resolveOrqHostParam(params.baseUrl)
       : undefined;
   const {
     data,
@@ -208,7 +208,7 @@ export async function evaluatorq(
   if (orqApiKey && "datasetId" in data) {
     orqClient = await setupOrqClient(
       orqApiKey,
-      params.baseUrl ?? resolveOrqHost(),
+      resolveOrqHostParam(params.baseUrl),
     );
   }
 
@@ -565,7 +565,7 @@ export const evaluatorqEffect = (
   try {
     orqHost =
       params.sendResults !== false && process.env.ORQ_API_KEY
-        ? (params.baseUrl ?? resolveOrqHost())
+        ? resolveOrqHostParam(params.baseUrl)
         : undefined;
   } catch (error) {
     return Effect.fail(
@@ -600,7 +600,8 @@ export const evaluatorqEffect = (
 
       const orqClient = yield* _(
         Effect.tryPromise({
-          try: () => setupOrqClient(apiKey, params.baseUrl ?? resolveOrqHost()),
+          try: () =>
+            setupOrqClient(apiKey, resolveOrqHostParam(params.baseUrl)),
           catch: (error) =>
             new Error(
               `Failed to setup Orq client: ${error instanceof Error ? error.message : String(error)}`,

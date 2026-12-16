@@ -36,6 +36,7 @@ import type {
   TurnMetrics,
 } from "../types.js";
 import { buildDatapointSystemPrompt } from "../utils/prompt-builders.js";
+import { addUsage } from "..//utils/usage.js";
 
 // ---------------------------------------------------------------------------
 // Protocols / interfaces
@@ -321,9 +322,7 @@ export class SimulationRunner {
           getTotalUsage = (): TokenUsage => {
             const usage = userSimulator.getUsage();
             const judgeUsage = judge.getUsage();
-            usage.prompt_tokens += judgeUsage.prompt_tokens;
-            usage.completion_tokens += judgeUsage.completion_tokens;
-            usage.total_tokens += judgeUsage.total_tokens;
+            addUsage(usage, judgeUsage);
             return usage;
           };
 

@@ -385,13 +385,6 @@ export function recordLLMResponse(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Attribute helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Batch set multiple attributes on a span. Skips undefined values.
- */
 /**
  * Run one LLM request in an LLM span: record the input, hand over the trace
  * headers that link the router's spans to this trace, and record the response.
@@ -420,6 +413,13 @@ export async function withTracedLLMCall<T>(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Attribute helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Batch set multiple attributes on a span. Skips undefined values.
+ */
 export function setSpanAttrs(
   span: Span | undefined,
   attrs: Record<string, string | number | boolean | undefined>,

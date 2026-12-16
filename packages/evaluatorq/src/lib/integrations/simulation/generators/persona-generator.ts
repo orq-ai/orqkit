@@ -219,12 +219,7 @@ Return ONLY a JSON array, no other text.`;
           edgeCasePercentage = 0.2,
         } = params;
 
-        const styles: CommunicationStyle[] = [
-          "formal",
-          "casual",
-          "terse",
-          "verbose",
-        ];
+        const styles = [...STYLES];
 
         // Explicit trait combinations covering the FULL range (0.0-1.0)
         const traitTargets = [

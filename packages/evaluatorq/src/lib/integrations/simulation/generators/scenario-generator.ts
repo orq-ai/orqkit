@@ -353,13 +353,7 @@ Return ONLY a JSON array, no other text.`;
           edgeCasePercentage = 0.3,
         } = params;
 
-        const emotions: StartingEmotion[] = [
-          "neutral",
-          "frustrated",
-          "confused",
-          "happy",
-          "urgent",
-        ];
+        const emotions = [...EMOTIONS];
         const numEdgeCases = Math.floor(numScenarios * edgeCasePercentage);
 
         const coverageInstructions = Array.from(

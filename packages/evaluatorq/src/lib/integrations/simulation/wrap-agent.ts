@@ -8,6 +8,7 @@ import type OpenAI from "openai";
 
 import type { DataPoint, Job, Output } from "../../types.js";
 import { fromOrqAgent } from "./adapters.js";
+import { createRouterClient } from "./client.js";
 import { toOpenResponses } from "./convert.js";
 import { resolveSimulationModel } from "./defaults.js";
 import { failureReason } from "./evaluators/index.js";
@@ -17,6 +18,7 @@ import {
   type SimulationInput,
 } from "./runner/run-input.js";
 import { SimulationRunner } from "./runner/simulation.js";
+import { PersonaSchema, ScenarioSchema } from "./schemas.js";
 import type { Datapoint, Persona, Scenario, TargetCallback } from "./types.js";
 
 /**
@@ -112,12 +114,17 @@ export function wrapSimulationAgent(options: SimulationJobOptions): Job {
     client,
   });
 
+  let firstMessageClient: OpenAI | undefined;
+
   return async (data: DataPoint, _row: number) => {
     const result = await runSimulationInput(
       extractSingleInput(data.inputs),
       runner,
       maxTurns,
-      () => new FirstMessageGenerator({ model, client }),
+      () => {
+        firstMessageClient ??= client ?? createRouterClient();
+        return new FirstMessageGenerator({ model, client: firstMessageClient });
+      },
       timeoutPerSimulation,
     );
 
@@ -199,6 +206,8 @@ function singlePair(
 ): SimulationInput {
   validateShape(persona, personaLabel, ["name"]);
   validateShape(scenario, scenarioLabel, ["name", "goal"]);
+  PersonaSchema.parse(persona);
+  ScenarioSchema.parse(scenario);
   return {
     persona: persona as Persona,
     scenario: scenario as Scenario,
@@ -223,6 +232,8 @@ function validateDatapoint(value: unknown, label: string): void {
   const { persona, scenario } = value as Datapoint;
   validateShape(persona, `${label}.persona`, ["name"]);
   validateShape(scenario, `${label}.scenario`, ["name", "goal"]);
+  PersonaSchema.parse(persona);
+  ScenarioSchema.parse(scenario);
 }
 
 /** Lightweight runtime check that an object has the expected keys. */

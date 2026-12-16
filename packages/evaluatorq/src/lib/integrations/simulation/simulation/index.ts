@@ -1,5 +1,3 @@
-import { resolveSimulationHost } from "../../../orq-host.js";
-
 /**
  * evaluatorq integration for agent simulation.
  *
@@ -10,6 +8,7 @@ import { resolveSimulationHost } from "../../../orq-host.js";
 import type OpenAI from "openai";
 
 import { evaluatorq } from "../../../evaluatorq.js";
+import { resolveSimulationHost } from "../../../orq-host.js";
 import { flushTracing, initTracingIfNeeded } from "../../../tracing/setup.js";
 import type { DataPoint, Evaluator, Job, Output } from "../../../types.js";
 import { fromOrqAgent } from "../adapters.js";

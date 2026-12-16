@@ -8,9 +8,9 @@
 import type OpenAI from "openai";
 import { z } from "zod/v4";
 
+import { extractJsonFromResponse } from "../../../common/extract-json.js";
 import { resolveLLMMaxTokens } from "../defaults.js";
 import { withTracedLLMCall } from "../tracing.js";
-import { extractJsonFromResponse } from "../utils/extract-json.js";
 import { sendStrictThenLoose, toStrictSchema } from "../utils/strict-schema.js";
 
 const TIMEOUT_MS = 300_000;

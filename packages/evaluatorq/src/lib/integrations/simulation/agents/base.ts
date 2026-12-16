@@ -12,6 +12,7 @@ import { resolveLLMMaxTokens, resolveSimulationModel } from "../defaults.js";
 import { withTracedLLMCall } from "../tracing.js";
 import type { ChatMessage, TokenUsage } from "../types.js";
 import { sendStrictThenLoose } from "../utils/strict-schema.js";
+import { addUsage } from "..//utils/usage.js";
 
 // Retry configuration
 const MAX_RETRY_ATTEMPTS = 5;
@@ -356,10 +357,7 @@ export abstract class BaseAgent {
 
               // Accumulate token usage
               if (response.usage) {
-                this.usage.prompt_tokens += response.usage.prompt_tokens;
-                this.usage.completion_tokens +=
-                  response.usage.completion_tokens;
-                this.usage.total_tokens += response.usage.total_tokens;
+                addUsage(this.usage, response.usage);
               }
 
               if (choice.finish_reason === "length") {
