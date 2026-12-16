@@ -20,6 +20,12 @@ export function criterionIdFor(index: number): string {
   return `criteria_${index}`;
 }
 
+/** Inverse of criterionIdFor: the index, or null when the ID is not canonical. */
+export function criterionIndexOf(id: string): number | null {
+  const match = /^criteria_(0|[1-9]\d*)$/.exec(id);
+  return match ? Number(match[1]) : null;
+}
+
 export class CriteriaTracker {
   private readonly criteria: Criterion[];
   private readonly ids: string[];
@@ -36,9 +42,9 @@ export class CriteriaTracker {
     }
   }
 
-  /** True when every criterion has received an audit. */
+  /** True when there are no criteria or the judge audited at least one. */
   get verified(): boolean {
-    return this.seen.size === this.criteria.length;
+    return this.criteria.length === 0 || this.anyAudit;
   }
 
   get hasAudit(): boolean {

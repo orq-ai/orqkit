@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { fromPythonKeys, toPythonKeys } from "./common/python-json.js";
 import { getStoreDir } from "./common/run-store-dir.js";

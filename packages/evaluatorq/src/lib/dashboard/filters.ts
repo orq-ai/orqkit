@@ -1,3 +1,7 @@
+import {
+  parsePythonFloat,
+  parsePythonInt,
+} from "../common/reports/number-format.js";
 import { SEVERITY_ORDER } from "../common/reports/palette.js";
 import { TURN_METRICS } from "../integrations/simulation/metrics.js";
 import type { SimulationResult } from "../integrations/simulation/types.js";
@@ -36,24 +40,11 @@ const sameSet = (a: readonly string[], b: readonly string[]): boolean => {
 const sortedUnique = (xs: Iterable<string>): string[] =>
   [...new Set(xs)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
-const pyInt = (raw: string | undefined): number | null => {
-  if (raw === undefined || !/^\s*[+-]?\d+\s*$/.test(raw)) return null;
-  return Number.parseInt(raw, 10);
-};
+const pyInt = (raw: string | undefined): number | null =>
+  raw === undefined ? null : parsePythonInt(raw);
 
-const pyFloat = (raw: string | undefined): number | null => {
-  if (raw === undefined) return null;
-  const t = raw.trim().toLowerCase();
-  if (
-    t === "" ||
-    !/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$|^[+-]?(inf|infinity|nan)$/.test(t)
-  )
-    return null;
-  if (t.endsWith("nan")) return Number.NaN;
-  if (t.endsWith("inf") || t.endsWith("infinity"))
-    return t.startsWith("-") ? -Infinity : Infinity;
-  return Number(t);
-};
+const pyFloat = (raw: string | undefined): number | null =>
+  raw === undefined ? null : parsePythonFloat(raw);
 
 const REDTEAM_DIMS = [
   "result",

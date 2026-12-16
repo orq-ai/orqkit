@@ -49,10 +49,6 @@ export interface AgentConfig extends LLMCallConfigInput {
   apiKey?: string;
 }
 
-export function isRetryableStatus(status: number | undefined): boolean {
-  return status !== undefined && (status === 429 || status >= 500);
-}
-
 export interface AgentCallOptions {
   temperature?: number | null;
   maxTokens?: number;

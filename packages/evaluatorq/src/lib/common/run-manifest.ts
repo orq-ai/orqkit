@@ -13,6 +13,7 @@ import {
   type StageRecord,
   StageRecordSchema,
 } from "../contracts.js";
+import { parseSavedDateTime } from "../formats/time.js";
 import { withFileLock } from "./file-lock.js";
 import { writeAtomic as writeFileAtomic } from "./private-files.js";
 import { camelToSnake } from "./python-json.js";
@@ -35,16 +36,8 @@ async function withManifestLock<T>(
   return withFileLock(`${path}.lock`, fn);
 }
 
-const pythonDateTime = (value: Date | null): string | null => {
-  if (value === null) {
-    return null;
-  }
-  const iso = value.toISOString();
-  const millis = value.getUTCMilliseconds();
-  return millis === 0
-    ? `${iso.slice(0, 19)}Z`
-    : `${iso.slice(0, 19)}.${String(millis * 1000).padStart(6, "0")}Z`;
-};
+const pythonDateTime = (value: Date | null): string | null =>
+  value === null ? null : parseSavedDateTime(value);
 
 /** Python's `model_dump_json(indent=2)` shape: snake_case keys, microsecond UTC datetimes. */
 export function manifestJson(manifest: RunManifest): string {

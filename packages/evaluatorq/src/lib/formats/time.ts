@@ -210,3 +210,10 @@ export function parseSavedDateTime(value: unknown): string {
     throw new RangeError("Invalid saved datetime");
   return parseIso(value).iso.replace(/\+00:00$/, "Z");
 }
+
+/** datetime.isoformat() of a UTC datetime: microseconds only when non-zero, then "+00:00". */
+export function pythonIsoformat(date: Date): string {
+  const iso = date.toISOString();
+  const ms = iso.slice(20, 23);
+  return `${iso.slice(0, 19)}${ms === "000" ? "" : `.${ms}000`}+00:00`;
+}

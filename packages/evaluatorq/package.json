@@ -116,9 +116,6 @@
       "default": "./dist/lib/local-sessions/index.js"
     }
   },
-  "engines": {
-    "node": ">=22.13"
-  },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=0.60.0",
     "@orq-ai/node": "^4.18.4",

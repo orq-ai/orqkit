@@ -7,18 +7,20 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import {
+  defaultRoots,
   fingerprint,
   loadSurface,
   type ReportCard,
+  resolveManifest,
   scan,
 } from "../common/dashboard/library.js";
 import { LruCache } from "../common/lru.js";
-import { listManifests } from "../common/run-manifest.js";
+import {
+  parsePythonFloat,
+  parsePythonInt,
+} from "../common/reports/number-format.js";
 import { pythonJson } from "../formats/json.js";
-import { getSimulationRunsDir } from "../integrations/simulation/run-store.js";
-import { getPairwiseRunsDir } from "../pairwise-run.js";
 import { rebuildFilteredReport } from "../redteam/reports/summary.js";
-import { getRedteamRunsDir } from "../redteam/run-store.js";
 import { compressionInspectorRoutes } from "./compression-inspector.js";
 import { applyOrAll, FILTERS, parseSelections } from "./filters.js";
 import { landing, redteamOverview, runRows, simOverview } from "./metrics.js";
@@ -49,9 +51,7 @@ import {
   simOverviewBody,
 } from "./view.js";
 
-export function defaultRoots(): string[] {
-  return [getRedteamRunsDir(), getSimulationRunsDir(), getPairwiseRunsDir()];
-}
+export { defaultRoots };
 
 const html = (
   body: string,
@@ -79,9 +79,7 @@ const attachment = (body: string, type: string, filename: string) =>
 
 export function paging(query: URLSearchParams): [number, number] {
   const int = (raw: string | null, fallback: number) =>
-    raw !== null && /^\s*[+-]?\d+\s*$/.test(raw)
-      ? Number.parseInt(raw, 10)
-      : fallback;
+    (raw === null ? null : parsePythonInt(raw)) ?? fallback;
   const pg = int(query.get("page"), 1);
   let perPage = int(query.get("per_page"), RUN_PAGE_SIZES[0] as number);
   if (!RUN_PAGE_SIZES.includes(perPage)) perPage = RUN_PAGE_SIZES[0] as number;
@@ -98,8 +96,7 @@ export function csvSafe(value: unknown): unknown {
 }
 
 function isPyFloat(value: string): boolean {
-  const s = value.trim().replaceAll("_", "");
-  return /^[+-]?((\d+\.?\d*|\.\d+)(e[+-]?\d+)?|inf(inity)?|nan)$/i.test(s);
+  return parsePythonFloat(value) !== null;
 }
 
 function csvCell(value: unknown): string {
@@ -141,15 +138,6 @@ async function indexedScan(roots: string[]): Promise<ReportCard[]> {
 async function resolvePath(rid: string, roots: string[]) {
   const card = (await indexedScan(roots)).find((c) => c.id === rid && c.path);
   return card?.path ?? null;
-}
-
-async function resolveManifest(rid: string, roots: string[]) {
-  const card = (await indexedScan(roots)).find((c) => c.id === rid && !c.path);
-  if (!card) return null;
-  for (const root of roots)
-    for (const m of await listManifests(root))
-      if (!m.reportPath && card.name === m.runName) return m;
-  return null;
 }
 
 async function loadReport(rid: string, roots: string[]) {

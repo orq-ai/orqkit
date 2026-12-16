@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { ZodError } from "zod";
-import { ZodError as Zod4Error } from "zod/v4";
+import { ZodError } from "zod/v4";
 
 import { defaultMapError, type MappedError } from "../../common/target-call.js";
 import {
@@ -47,8 +46,7 @@ export abstract class Backend {
     try {
       context = AgentContextSchema.parse(await probe.getAgentContext());
     } catch (error) {
-      if (!(error instanceof ZodError) && !(error instanceof Zod4Error))
-        throw error;
+      if (!(error instanceof ZodError)) throw error;
       console.warn(
         `Could not model agent context for ${key}; continuing with limited context`,
         error,
