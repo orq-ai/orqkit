@@ -16,7 +16,28 @@ interface Database {
   close(): void;
 }
 const schema = `CREATE TABLE IF NOT EXISTS summaries (trace_id TEXT NOT NULL, span_id TEXT NOT NULL, model TEXT NOT NULL, prompt_hash TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (trace_id, span_id, model, prompt_hash));
-CREATE TABLE IF NOT EXISTS vectors (model TEXT NOT NULL, text_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (model, text_hash));`;
+CREATE TABLE IF NOT EXISTS vectors (model TEXT NOT NULL, text_hash TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (model, text_hash));
+CREATE TABLE IF NOT EXISTS cache_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`;
+export const CACHE_SCHEMA_VERSION = "1";
+function reconcileSchemaVersion(db: Database): void {
+  const row = db
+    .prepare("SELECT value FROM cache_meta WHERE key = 'schema_version'")
+    .get() as { value?: unknown } | undefined;
+  if (row?.value === CACHE_SCHEMA_VERSION) return;
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM summaries");
+    db.prepare(
+      "INSERT OR REPLACE INTO cache_meta (key, value) VALUES ('schema_version', ?)",
+    ).run(CACHE_SCHEMA_VERSION);
+    db.exec("COMMIT");
+  } catch (error) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw error;
+  }
+}
 export const promptHash = (text: string): string =>
   createHash("sha256").update(text, "utf8").digest("hex");
 export function packVector(vector: readonly number[]): Buffer {
@@ -98,6 +119,7 @@ export class InsightsCache {
       db = new Constructor(path);
       db.exec("PRAGMA busy_timeout = 30000");
       db.exec(schema);
+      reconcileSchemaVersion(db);
       return new InsightsCache(db);
     } catch (error) {
       console.warn(

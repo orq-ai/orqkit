@@ -109,3 +109,46 @@ test("SQLite memory caches do not create a literal file", async () => {
     cache.close();
   }
 });
+
+test("a missing or different schema version is a summary cache miss, not an error", async () => {
+  const { Database } = await import("bun:sqlite");
+  const path = join(tmpdir(), `insights-cache-${crypto.randomUUID()}.sqlite`),
+    summary = TraceSummarySchema.parse({
+      summary: "test",
+      request: null,
+      task: null,
+      topic: null,
+      sentimentExplanation: null,
+    });
+  try {
+    for (const tamper of [
+      "UPDATE cache_meta SET value = 'old'",
+      "DELETE FROM cache_meta",
+    ]) {
+      const first = await InsightsCache.open({ path });
+      first.putSummary("t", "s", "m", "h", summary);
+      first.putVectors("m", { v: [1, 2] });
+      expect(first.getSummary("t", "s", "m", "h")).toEqual(summary);
+      first.close();
+      const raw = new Database(path);
+      raw.exec(tamper);
+      raw.close();
+      const second = await InsightsCache.open({ path });
+      try {
+        expect(second.getSummary("t", "s", "m", "h")).toBeNull();
+        expect(second.getVectors("m", ["v"])).toEqual({ v: [1, 2] });
+        second.putSummary("t", "s", "m", "h", summary);
+      } finally {
+        second.close();
+      }
+      const third = await InsightsCache.open({ path });
+      try {
+        expect(third.getSummary("t", "s", "m", "h")).toEqual(summary);
+      } finally {
+        third.close();
+      }
+    }
+  } finally {
+    rmSync(path, { force: true });
+  }
+});
