@@ -3,7 +3,7 @@ import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import {
   loadRunPayload,
@@ -183,14 +183,14 @@ const ResultSchema = z.object({
   turn_count: z.number().int(),
   token_usage: z.unknown(),
   turn_metrics: z.array(z.unknown()),
-  metadata: z.record(z.unknown()).default(() => ({})),
-  criteria_results: z.record(z.boolean()).nullish(),
+  metadata: z.record(z.string(), z.unknown()).default(() => ({})),
+  criteria_results: z.record(z.string(), z.boolean()).nullish(),
   criteria_verified: z.boolean().nullish(),
   total_turns: z.number().int().nullish(),
   token_usage_known: z.boolean().default(true),
   thread_id: z.string().nullish(),
   response_traces: z.array(z.unknown()).default(() => []),
-  evaluator_details: z.record(z.unknown()).default(() => ({})),
+  evaluator_details: z.record(z.string(), z.unknown()).default(() => ({})),
   usage: UsageSchema.nullish(),
 });
 export type StoredSimulationResult = Omit<SimulationResult, "messages"> & {

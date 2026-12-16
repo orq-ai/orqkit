@@ -1,13 +1,13 @@
 import type OpenAI from "openai";
 import { z } from "zod/v4";
 
+import { extractJsonFromResponse } from "../../../common/extract-json.js";
 import {
   generateStructured,
   StructuredGenerationError,
   usageFromException,
 } from "../../../common/structured-output.js";
 import type { LLMCallConfig, Usage } from "../../../contracts.js";
-import { extractJsonFromResponse } from "../utils/extract-json.js";
 
 export class SimulationGenerationError extends Error {
   constructor(message: string, options?: ErrorOptions) {

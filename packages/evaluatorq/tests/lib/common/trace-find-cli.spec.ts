@@ -5,6 +5,7 @@ import {
   findFiltersText,
   findPlanRows,
   findRequest,
+  profileHost,
   runFind,
 } from "../../../src/lib/trace-finder/cli.js";
 import {
@@ -151,4 +152,19 @@ test("find timeout cancels an active run", async () => {
     runFind(fake, request, { confirm: () => true, timeoutMs: 3, pollMs: 1 }),
   ).rejects.toThrow("Find run exceeded");
   expect(cancellations).toBe(1);
+});
+
+test("a profile without a server pins the default Orq host", () => {
+  const saved = process.env.ORQ_BASE_URL;
+  process.env.ORQ_BASE_URL = "https://staging.example";
+  try {
+    expect(profileHost({ server: null })).toBe("https://my.orq.ai");
+    expect(profileHost({ server: "https://on-prem.example" })).toBe(
+      "https://on-prem.example",
+    );
+    expect(profileHost(undefined)).toBeUndefined();
+  } finally {
+    if (saved === undefined) delete process.env.ORQ_BASE_URL;
+    else process.env.ORQ_BASE_URL = saved;
+  }
 });
