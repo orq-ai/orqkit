@@ -124,7 +124,7 @@ export async function loadSurfaceStrict(
   path: string,
 ): Promise<[ReportSurface | null, ReportData]> {
   const parsed = await readJsonCached(path);
-  if (!isReportObject(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`${path}: report is not a JSON object`);
   }
   return [sniffKind(parsed), parsed];

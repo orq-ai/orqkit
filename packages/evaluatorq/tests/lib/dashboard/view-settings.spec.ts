@@ -5,6 +5,7 @@ import type { OAuthScopes } from "../../../src/lib/dashboard/orq-scope.js";
 import { csrfField } from "../../../src/lib/dashboard/security.js";
 import {
   modelControl,
+  type OAuthSessionView,
   oauthScopeField,
   oauthSessionField,
   profileField,
@@ -53,7 +54,7 @@ const groups = {
   openai: ["openai/gpt-5", "openai/o4"],
   anthropic: ["anthropic/claude-x"],
 };
-const sessions = [
+const sessions: OAuthSessionView[] = [
   {
     server: "https://my.orq.ai/",
     host: "my.orq.ai",
