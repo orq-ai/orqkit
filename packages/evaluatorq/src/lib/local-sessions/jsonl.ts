@@ -60,7 +60,17 @@ function splitLines(data: Buffer): Buffer[] {
 export async function readRecords(
   path: string,
 ): Promise<{ records: SessionRecord[]; skipped: number }> {
-  return decode(splitLines(await readFile(path)));
+  const lines = splitLines(await readFile(path)),
+    tail = lines.pop(),
+    result = decode(lines),
+    text = tail?.toString("utf8").trim();
+  if (text)
+    try {
+      const record: unknown = JSON.parse(text);
+      if (isRecord(record)) result.records.push(record as SessionRecord);
+      else result.skipped++;
+    } catch {}
+  return result;
 }
 export async function readHead(
   path: string,
