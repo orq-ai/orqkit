@@ -1,12 +1,12 @@
 # Dashboard components
 
-Use `ui-components.js` and `ui-components.css` to reuse the foldout, result feedback, and precondition presentation from Signals. The components have no framework or Signals dependency and use the dashboard tokens in `theme.py`.
+Use `ui-components.js` and `ui-components.css` to reuse the foldout, result feedback, and precondition presentation from Signals. The components have no framework or Signals dependency and use the dashboard tokens in `dashboard-chrome.css`.
 
-Start the dashboard with `uv run eq dashboard`, then open `/static/ui-components-example.html` on that server for a working example with fixed data. The example loads the components directly and never loads `insights-signals.js`.
+Start the dashboard with `serveDashboard()` from `src/lib/dashboard/app.ts`, then open `/static/ui-components-example.html` on that server for a working example with fixed data.
 
 ## Load and render
 
-In a Python dashboard view, pass `component_assets()` from `evaluatorq.dashboard.ui_components` before the consumer's script in `page(..., head_html=...)`. It supplies the stylesheet and deferred browser script. Deferred consumers run after the component script. Static HTML can load `/static/ui-components.css` and `/static/ui-components.js` directly, as the example does.
+In a dashboard view, pass `componentAssets()` from `src/lib/dashboard/static-assets.ts` before the consumer's script as `headHtml` in `page(title, body, { headHtml })`. It supplies the stylesheet and deferred browser script. Deferred consumers run after the component script. Static HTML can load `/static/ui-components.css` and `/static/ui-components.js` directly, as the example does.
 
 Wrap the host in `class="eq-components"` to get the shared typography and a container-query context. Add a host to the page:
 
@@ -51,5 +51,5 @@ Styling lives in `ui-components.css`; Signals keeps only its level layout, repor
 ## Validate
 
 ```sh
-uv run pytest tests/dashboard/test_ui_components.py tests/dashboard/test_dashboard_js_runtime.py tests/dashboard/test_insights_signal_detail_route.py
+bun test tests/lib/dashboard/ui-components.spec.ts
 ```

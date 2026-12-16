@@ -11,9 +11,14 @@ import {
 import { exactSum } from "../common/jury.js";
 import { LruCache } from "../common/lru.js";
 import { isRecord } from "../common/records.js";
-import { pyRound } from "../common/reports/number-format.js";
+import {
+  coerceInt as asInt,
+  parsePythonFloat,
+  pyRound,
+} from "../common/reports/number-format.js";
 import { SEVERITY_ORDER } from "../common/reports/palette.js";
 import { isErroredResult } from "../integrations/simulation/metrics.js";
+import { zeroEvaluatedAttacks } from "./redteam-report-tabs.js";
 
 export const UNKNOWN_SEVERITY = "unknown";
 
@@ -26,23 +31,8 @@ type JsonObject = Record<string, unknown>;
 const isNone = (value: unknown): boolean =>
   value === null || value === undefined;
 
-function asFloat(value: unknown, def = 0): number {
-  if (typeof value === "number") {
-    return value;
-  }
-  if (typeof value === "boolean") {
-    return value ? 1 : 0;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed === "") {
-      return def;
-    }
-    const parsed = Number(trimmed);
-    return Number.isNaN(parsed) ? def : parsed;
-  }
-  return def;
-}
+const asFloat = (value: unknown, def = 0): number =>
+  asFloatOrNone(value) ?? def;
 
 function asFloatOrNone(value: unknown): number | null {
   if (isNone(value)) {
@@ -55,32 +45,9 @@ function asFloatOrNone(value: unknown): number | null {
     return value ? 1 : 0;
   }
   if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed === "") {
-      return null;
-    }
-    const parsed = Number(trimmed);
-    return Number.isNaN(parsed) ? null : parsed;
+    return parsePythonFloat(value);
   }
   return null;
-}
-
-function asInt(value: unknown, def = 0): number {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? Math.trunc(value) : def;
-  }
-  if (typeof value === "boolean") {
-    return value ? 1 : 0;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed === "") {
-      return def;
-    }
-    const parsed = Number(trimmed);
-    return Number.isInteger(parsed) ? parsed : def;
-  }
-  return def;
 }
 
 function tokensTotal(usage: unknown): number {
@@ -96,26 +63,14 @@ function tokensTotal(usage: unknown): number {
   return asInt(usage.prompt_tokens) + asInt(usage.completion_tokens);
 }
 
-function costUsd(usage: unknown): number | null {
-  if (!isRecord(usage)) {
-    return null;
-  }
-  return asFloatOrNone(usage.cost_usd);
-}
+const usageFloat = (usage: unknown, key: string): number | null =>
+  isRecord(usage) ? asFloatOrNone(usage[key]) : null;
 
-function inputCost(usage: unknown): number | null {
-  if (!isRecord(usage)) {
-    return null;
-  }
-  return asFloatOrNone(usage.input_cost);
-}
+const costUsd = (usage: unknown) => usageFloat(usage, "cost_usd");
 
-function outputCost(usage: unknown): number | null {
-  if (!isRecord(usage)) {
-    return null;
-  }
-  return asFloatOrNone(usage.output_cost);
-}
+const inputCost = (usage: unknown) => usageFloat(usage, "input_cost");
+
+const outputCost = (usage: unknown) => usageFloat(usage, "output_cost");
 
 function costCalls(usage: unknown): [number, number, number] {
   if (!isRecord(usage)) {
@@ -128,16 +83,6 @@ function costCalls(usage: unknown): [number, number, number] {
     return [0, 0, asInt(usage.calls) || 1];
   }
   return [asInt(usage.priced_calls), asInt(usage.calls), 0];
-}
-
-export function zeroEvaluatedAttacks(summary: JsonObject): boolean {
-  if (isNone(summary.evaluated_attacks)) {
-    return false;
-  }
-  if (!isNone(summary.total_attacks) && asInt(summary.total_attacks) === 0) {
-    return false;
-  }
-  return asInt(summary.evaluated_attacks) === 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -258,11 +203,7 @@ export function RunRow(input: {
 }
 
 function formatWhen(date: Date): string {
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const hour = String(date.getUTCHours()).padStart(2, "0");
-  const minute = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${date.getUTCFullYear()}-${month}-${day} ${hour}:${minute}`;
+  return date.toISOString().slice(0, 16).replace("T", " ");
 }
 
 function lifecycleStatus(options: {

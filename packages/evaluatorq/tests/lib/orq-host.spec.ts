@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { resolveOrqClient } from "../../src/lib/common/orq-client.js";
 import {
   resolveOrqHost,
+  resolveOrqHostParam,
+  resolveRouterBaseUrl,
   resolveSimulationHost,
 } from "../../src/lib/orq-host.js";
 import { getOtlpEndpoint } from "../../src/lib/tracing/setup.js";
@@ -97,6 +99,29 @@ describe("resolveOrqHost", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  test("the router URL appends the router path to ORQ_BASE_URL", () => {
+    expect(resolveRouterBaseUrl()).toBe("https://my.orq.ai/v3/router");
+    process.env.ORQ_BASE_URL = "https://staging.orq.ai/";
+    expect(resolveRouterBaseUrl()).toBe("https://staging.orq.ai/v3/router");
+  });
+
+  test("the router URL does not double the path", () => {
+    process.env.ORQ_BASE_URL = "https://staging.orq.ai/v3/router/";
+    expect(resolveRouterBaseUrl()).toBe("https://staging.orq.ai/v3/router");
+  });
+
+  test("an explicit baseUrl param is normalised like ORQ_BASE_URL", () => {
+    expect(resolveOrqHostParam("https://my.orq.ai/")).toBe("https://my.orq.ai");
+    expect(resolveOrqHostParam("https://gw.example/orq/v3/router/")).toBe(
+      "https://gw.example/orq",
+    );
+    expect(resolveOrqHostParam(undefined)).toBe("https://my.orq.ai");
+  });
+
+  test("an explicit baseUrl param without a scheme raises", () => {
+    expect(() => resolveOrqHostParam("my.orq.ai")).toThrow("baseUrl");
   });
 
   test("simulation raises on a ROUTER_BASE_URL set on its own, naming ORQ_BASE_URL", () => {

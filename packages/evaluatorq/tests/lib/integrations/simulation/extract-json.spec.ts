@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { extractJsonFromResponse } from "../../../../src/lib/integrations/simulation/utils/extract-json.js";
+import { extractJsonFromResponse } from "../../../../src/lib/common/extract-json.js";
 
 describe("extractJsonFromResponse", () => {
   test("returns empty string for empty input", () => {

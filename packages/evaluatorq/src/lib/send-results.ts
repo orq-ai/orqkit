@@ -161,6 +161,16 @@ export interface SendResultsOptions {
   signal?: AbortSignal;
   fetch?: FetchLike;
 }
+const TRANSPORT_READ_TIMEOUT_CODES = new Set([
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+
+function isTransportReadTimeout(error: unknown): boolean {
+  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === "string" && TRANSPORT_READ_TIMEOUT_CODES.has(code);
+}
+
 async function postResults(
   url: string,
   options: SendResultsOptions,
@@ -194,7 +204,7 @@ async function postResults(
           return result;
         } catch (error) {
           if (options.signal?.aborted) throw error;
-          if (expired) return null;
+          if (expired || isTransportReadTimeout(error)) return null;
           throw error;
         } finally {
           clearTimeout(timer);

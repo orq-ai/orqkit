@@ -10,6 +10,12 @@ import {
 import { searchSessions } from "./search.js";
 import { buildSessionSnapshot } from "./snapshot.js";
 
+const pyIso = (date: Date): string =>
+  date
+    .toISOString()
+    .replace(/\.000Z$/, "Z")
+    .replace(/\.(\d{3})Z$/, ".$1000Z");
+
 export interface SessionArguments {
   source?: string[];
   from?: string;
@@ -96,14 +102,8 @@ export async function executeSessions(
           session_id: session.sessionId,
           title: session.title,
           project_dir: session.projectDir,
-          started_at: session.startedAt
-            .toISOString()
-            .replace(/\.000Z$/, "Z")
-            .replace(/\.(\d{3})Z$/, ".$1000Z"),
-          updated_at: session.updatedAt
-            .toISOString()
-            .replace(/\.000Z$/, "Z")
-            .replace(/\.(\d{3})Z$/, ".$1000Z"),
+          started_at: pyIso(session.startedAt),
+          updated_at: pyIso(session.updatedAt),
           size_bytes: session.sizeBytes,
           first_prompt: session.firstPrompt,
           agent_version: session.agentVersion,

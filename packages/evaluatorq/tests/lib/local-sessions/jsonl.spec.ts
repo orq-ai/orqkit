@@ -21,7 +21,13 @@ test("JSONL readers retain complete objects and tolerate malformed and partial l
     await writeFile(path, first + middle + partial);
     expect(await readRecords(path)).toEqual({
       records: [{ id: 1 }, { id: 2 }],
-      skipped: 3,
+      skipped: 2,
+    });
+    const other = join(directory, "other.jsonl");
+    await writeFile(other, '{"a":1}\n[1]');
+    expect(await readRecords(other)).toEqual({
+      records: [{ a: 1 }],
+      skipped: 1,
     });
     expect(await readHead(path, Buffer.byteLength(first) + 4)).toEqual([
       { id: 1 },

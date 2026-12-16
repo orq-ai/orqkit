@@ -401,4 +401,15 @@ describe("pairwise headline", () => {
     });
     expect(card?.headline).toBe("7 comparisons · A leads 75% · too close");
   });
+
+  it("rounds exact half shares to even like Python", async () => {
+    const dir = await tempDir("dash-pw-4-");
+    const wins = (w: string, n: number) =>
+      Array.from({ length: n }, () => ({ comparison: { winner: w } }));
+    const card = await pairwiseCard(dir, {
+      judging: "pairwise",
+      entries: [...wins("A", 5), ...wins("B", 3)],
+    });
+    expect(card?.headline).toBe("8 comparisons · A leads 62% · too close");
+  });
 });

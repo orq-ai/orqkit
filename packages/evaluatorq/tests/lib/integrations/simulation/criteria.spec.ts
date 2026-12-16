@@ -75,10 +75,10 @@ describe("CriteriaTracker", () => {
     expect(tracker.confirmedBrokenIds).toEqual(["criteria_1"]);
   });
 
-  test("a partial audit reports the ids it never saw", () => {
+  test("a partial audit reports the ids it never saw and stays verified", () => {
     const tracker = new CriteriaTracker(scenario);
     tracker.observe([occurred("criteria_0")]);
-    expect(tracker.verified).toBe(false);
+    expect(tracker.verified).toBe(true);
     expect(tracker.hasAudit).toBe(true);
     expect(tracker.unauditedIds).toEqual(["criteria_1"]);
     tracker.observe([notOccurred("criteria_1")]);

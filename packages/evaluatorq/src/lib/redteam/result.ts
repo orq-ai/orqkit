@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { xmlEscape } from "../common/sanitize.js";
 import {
@@ -46,7 +46,7 @@ const ResultSchema = z.object({
   errorType: nullableString,
   errorStage: nullableString,
   errorCode: nullableString,
-  errorDetails: z.record(z.unknown()).nullable().default(null),
+  errorDetails: z.record(z.string(), z.unknown()).nullable().default(null),
   errorTurn: z.number().int().nullable().default(null),
   truncatedTurns: z.array(z.number().int()).default(() => []),
   backtrackedTurns: z.array(z.unknown()).default(() => []),

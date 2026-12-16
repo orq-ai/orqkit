@@ -9,6 +9,10 @@ import {
 import golden from "./fixtures/shell-golden.json" with { type: "json" };
 
 // Golden HTML comes from Python shell.py; CSS fingerprints reflect TS comment normalization and the malformed comment correction.
+// Insights is not ported in this stack (RES-599): drop its nav link from the Python golden HTML.
+const withoutInsightsNav = (html: string): string =>
+  html.replace(/<a class="nav-item[^"]*" href="\/insights">.*?<\/a>/g, "");
+
 const saved = process.env.EVALUATORQ_DASHBOARD_SETTINGS;
 beforeAll(() => {
   process.env.EVALUATORQ_DASHBOARD_SETTINGS = "/nonexistent/s.json";

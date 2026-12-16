@@ -12,9 +12,12 @@ import {
   type RunSummary,
 } from "../../contracts.js";
 import { getSimulationRunsDir } from "../../integrations/simulation/run-store.js";
+import { wilsonInterval } from "../../pairwise-reports/stats.js";
 import { getPairwiseRunsDir } from "../../pairwise-run.js";
 import { getRedteamRunsDir } from "../../redteam/run-store.js";
+import { pythonFixed } from "../jury.js";
 import { LruCache } from "../lru.js";
+import { isRecord } from "../records.js";
 import {
   iterReportFiles,
   listManifests,
@@ -103,15 +106,12 @@ export function sniffKind(data: ReportData): ReportSurface | null {
   return null;
 }
 
-const isReportObject = (parsed: unknown): parsed is ReportData =>
-  typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
-
 export async function loadSurface(
   path: string,
 ): Promise<[ReportSurface | null, ReportData]> {
   try {
     const parsed = await readJsonCached(path);
-    if (!isReportObject(parsed)) {
+    if (!isRecord(parsed)) {
       return [null, {}];
     }
     return [sniffKind(parsed), parsed];
@@ -129,18 +129,6 @@ const stringOr = (...values: unknown[]): string | null => {
   return null;
 };
 
-function wilsonLower(k: number, n: number, z = 1.96): number {
-  if (n === 0) {
-    return 0;
-  }
-  const p = k / n;
-  const denom = 1 + (z * z) / n;
-  const centre = (p + (z * z) / (2 * n)) / denom;
-  const half =
-    (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
-  return Math.max(0, centre - half);
-}
-
 function pairwiseHeadline(data: ReportData): string {
   const rawEntries = data.entries;
   const entries = Array.isArray(rawEntries) ? rawEntries : [];
@@ -148,15 +136,8 @@ function pairwiseHeadline(data: ReportData): string {
   let aWins = 0;
   let bWins = 0;
   for (const entry of entries) {
-    if (
-      typeof entry === "object" &&
-      entry !== null &&
-      !Array.isArray(entry) &&
-      typeof (entry as ReportData).comparison === "object" &&
-      (entry as ReportData).comparison !== null &&
-      !Array.isArray((entry as ReportData).comparison)
-    ) {
-      const comparison = (entry as ReportData).comparison as ReportData;
+    if (isRecord(entry) && isRecord(entry.comparison)) {
+      const comparison = entry.comparison;
       if (comparison.winner === "A") {
         aWins++;
       } else if (comparison.winner === "B") {
@@ -178,9 +159,9 @@ function pairwiseHeadline(data: ReportData): string {
       data[bLeads ? "labelB" : "labelA"],
       data[bLeads ? "label_b" : "label_a"],
     ) ?? (bLeads ? "B" : "A");
-  const low = wilsonLower(Math.max(aWins, bWins), decided);
+  const { low } = wilsonInterval(Math.max(aWins, bWins), decided);
   const tooClose = low > 0.5 ? "" : " · too close";
-  const share = Math.round((Math.max(aWins, bWins) / decided) * 100);
+  const share = pythonFixed((Math.max(aWins, bWins) / decided) * 100, 0);
   headline += ` · ${label} leads ${share}%${tooClose}`;
   return headline;
 }

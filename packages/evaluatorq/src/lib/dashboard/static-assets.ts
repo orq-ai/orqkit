@@ -14,13 +14,13 @@ export const STATIC_DIR = join(
 
 const versions = new Map<string, string>();
 
+export const contentVersion = (data: string | Buffer): string =>
+  createHash("sha256").update(data).digest("hex").slice(0, 12);
+
 export function assetVersion(filename: string): string {
   let version = versions.get(filename);
   if (version === undefined) {
-    version = createHash("sha256")
-      .update(readFileSync(join(STATIC_DIR, filename)))
-      .digest("hex")
-      .slice(0, 12);
+    version = contentVersion(readFileSync(join(STATIC_DIR, filename)));
     versions.set(filename, version);
   }
   return version;
