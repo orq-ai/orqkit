@@ -6,7 +6,6 @@ import { runCodingAgentBuildImage } from "../commands/coding-agent.js";
 import { runDashboard } from "../commands/dashboard.js";
 import { evaluate } from "../commands/evaluate.js";
 import { find } from "../commands/find.js";
-import { runInsights } from "../commands/insights.js";
 import {
   applyRootModelFlags,
   runRedteam,
