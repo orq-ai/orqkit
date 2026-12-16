@@ -4,8 +4,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DASHBOARD_HELP } from "@orq-ai/evaluatorq/dashboard";
-
 const entry = new URL("../src/bin/cli.ts", import.meta.url).pathname;
 let home: string;
 
@@ -72,7 +70,7 @@ test.each([
 test("dashboard usage errors exit 2 while other commands keep Commander's 1", () => {
   const help = orq("dashboard", "--help");
   expect(help.status).toBe(0);
-  expect(help.stdout).toContain(DASHBOARD_HELP);
+  expect(help.stdout).toContain("Launch the dashboard");
   expect(orq("dashboard", "--port", "x").status).toBe(2);
   expect(orq("find", "--no-such-flag", "q").status).toBe(1);
 });
