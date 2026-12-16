@@ -4,6 +4,7 @@ import { Command } from "commander";
 
 import { evaluate } from "../commands/evaluate.js";
 import { find } from "../commands/find.js";
+import { runSessions } from "../commands/sessions.js";
 
 const program = new Command();
 
@@ -61,5 +62,18 @@ program
     integer,
   )
   .action(find);
+
+program
+  .command("agent-sessions")
+  .description("Search local coding-agent sessions")
+  .option("--source <name>", "Session source; repeatable", collect)
+  .option("--from <date>", "First local day, YYYY-MM-DD")
+  .option("--to <date>", "Last local day, YYYY-MM-DD")
+  .option("--project-dir <path>", "Limit sessions to a project")
+  .option("--text <text>", "Find text in session messages")
+  .option("--limit <count>", "Maximum sessions to list", integer)
+  .option("--json", "Output sessions as JSON")
+  .option("--export <path>", "Write a session snapshot")
+  .action(runSessions);
 
 program.parse(process.argv);
