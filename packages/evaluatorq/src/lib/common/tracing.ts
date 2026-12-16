@@ -542,15 +542,6 @@ export function withLlmSpan<T>(
   );
 }
 
-export async function currentOtelContext(): Promise<unknown | undefined> {
-  try {
-    const { context } = await import("@opentelemetry/api");
-    return context.active();
-  } catch {
-    return undefined;
-  }
-}
-
 export function propagateTraceContext(): boolean {
   return envBool("EVALUATORQ_PROPAGATE_TRACE_CONTEXT");
 }

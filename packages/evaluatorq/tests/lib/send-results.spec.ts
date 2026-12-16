@@ -3,7 +3,10 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
 
 import { evaluatorqEffect } from "../../src/lib/evaluatorq.js";
-import { sendResultsToOrqEffect } from "../../src/lib/send-results.js";
+import {
+  sendResultsToOrq,
+  sendResultsToOrqEffect,
+} from "../../src/lib/send-results.js";
 import type {
   EvaluationResultCellValue,
   EvaluatorqResult,
@@ -268,5 +271,29 @@ describe("evaluatorqEffect sendResults", () => {
     expect(urls).toEqual([
       "https://my.orq.ai/v2/spreadsheets/evaluations/receive",
     ]);
+  });
+});
+
+describe("sendResultsToOrq transport read timeout", () => {
+  test("a transport headers timeout is not retried", async () => {
+    const fetchSpy = mock(async () => {
+      throw new TypeError("fetch failed", {
+        cause: { code: "UND_ERR_HEADERS_TIMEOUT" },
+      });
+    });
+
+    await expect(
+      sendResultsToOrq({
+        apiKey: "test-key",
+        evaluationName: "timeout",
+        results: [],
+        startTime: new Date("2025-01-01T00:00:00Z"),
+        endTime: new Date("2025-01-01T00:01:00Z"),
+        baseUrl: "https://my.orq.ai",
+        fetch: fetchSpy as unknown as typeof fetch,
+        raiseOnError: true,
+      }),
+    ).rejects.toThrow(/timed out/);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

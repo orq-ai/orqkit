@@ -16,13 +16,6 @@ export const COLORS = {
   purple_400: "#7e22ce",
 } as const;
 
-export const SEVERITY_COLORS = {
-  critical: COLORS.red_400,
-  high: COLORS.orange_300,
-  medium: COLORS.yellow_400,
-  low: COLORS.success_400,
-} as const;
-
 export const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
 
 export const SEVERITY_WEIGHTS = {
@@ -57,12 +50,6 @@ export const ORQ_SCALE_GOOD_BAD: ColorScale = [
   [0.0, COLORS.success_400],
   [0.5, COLORS.yellow_400],
   [1.0, COLORS.red_400],
-];
-
-export const ORQ_SCALE_AGENT: ColorScale = [
-  [0.0, COLORS.sand_100],
-  [0.5, COLORS.orange_300],
-  [1.0, COLORS.teal_400],
 ];
 
 export const QUALITATIVE = [
