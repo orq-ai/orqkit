@@ -9,6 +9,7 @@ import { pipeline } from "node:stream/promises";
 import {
   fingerprint,
   loadSurface,
+  manifestCardId,
   type ReportCard,
   scan,
 } from "../common/dashboard/library.js";
@@ -144,11 +145,9 @@ async function resolvePath(rid: string, roots: string[]) {
 }
 
 async function resolveManifest(rid: string, roots: string[]) {
-  const card = (await indexedScan(roots)).find((c) => c.id === rid && !c.path);
-  if (!card) return null;
   for (const root of roots)
     for (const m of await listManifests(root))
-      if (!m.reportPath && card.name === m.runName) return m;
+      if (!m.reportPath && manifestCardId(m.runId) === rid) return m;
   return null;
 }
 

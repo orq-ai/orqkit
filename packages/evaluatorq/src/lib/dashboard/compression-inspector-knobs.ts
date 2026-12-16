@@ -2,6 +2,7 @@ import { MESSAGE_KINDS } from "../insights/conversation-view.js";
 import {
   type CompressionKnobs,
   type FormValues,
+  grouped,
   JEV_EDGE_FIELDS,
   JEV_FLAGS,
   JEV_FORMAT_FLAGS,
@@ -77,7 +78,6 @@ const TOOLS_OPTIONS = [
   ["collapsed", "Collapsed, no results"],
 ] as const;
 
-export const grouped = (value: number) => value.toLocaleString("en-US");
 const shown = (value: unknown) =>
   value === -1
     ? "whole (-1)"

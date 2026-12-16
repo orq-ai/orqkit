@@ -99,7 +99,9 @@ export function redteamAgentStats(
   }
   return stats;
 }
-export function zeroEvaluatedAttacks(summary: Row): boolean {
+export function zeroEvaluatedAttacks(
+  summary: Record<string, unknown>,
+): boolean {
   if (summary.evaluated_attacks == null) return false;
   if (summary.total_attacks != null && n(summary.total_attacks) === 0)
     return false;

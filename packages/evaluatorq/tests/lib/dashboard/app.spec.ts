@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { reportId } from "../../../src/lib/common/dashboard/library.js";
+import {
+  manifestCardId,
+  reportId,
+} from "../../../src/lib/common/dashboard/library.js";
 import {
   createDashboardHandler,
   paging,
@@ -235,5 +238,44 @@ it("rejects unsafe binds and occupied ports before reporting startup success", a
     ).rejects.toThrow();
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it("opens the status page of the run whose id was clicked when names collide", async () => {
+  const root = mkdtempSync(join(tmpdir(), "eq-app-manifests-"));
+  try {
+    mkdirSync(join(root, ".manifests"));
+    const base = {
+      surface: "redteam",
+      runName: "nightly",
+      status: "error",
+      plannedStages: [],
+      stageLabels: {},
+      stages: [],
+    };
+    for (const [id, day] of [
+      ["run-a", "02"],
+      ["run-b", "01"],
+    ]) {
+      writeFileSync(
+        join(root, ".manifests", `${id}.json`),
+        JSON.stringify({
+          ...base,
+          runId: id,
+          error: `ERROR-OF-${id}`,
+          startedAt: `2026-01-${day}T00:00:00Z`,
+          updatedAt: `2026-01-${day}T00:00:00Z`,
+        }),
+      );
+    }
+    const h = createDashboardHandler({ roots: [root] });
+    for (const id of ["run-a", "run-b"]) {
+      const body = await (
+        await h(new Request(`http://local/r/${manifestCardId(id)}`))
+      ).text();
+      expect(body).toContain(`ERROR-OF-${id}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

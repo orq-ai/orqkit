@@ -93,4 +93,35 @@ describe("dashboard auth", () => {
     expect(inspect(resolved)).not.toContain("sk-test");
     expect(resolved.apiKey).toBe("sk-test");
   });
+
+  it.each([
+    [{ orqAuthMethod: "cli_profile" }, [], "Choose an Orq CLI API-key profile"],
+    [
+      { orqAuthMethod: "cli_profile", orqProfile: "missing" },
+      [profile],
+      "Orq CLI profile missing is unavailable",
+    ],
+    [
+      { orqAuthMethod: "cli_profile", orqProfile: "dev" },
+      [{ ...profile, apiKey: "sk-****" }],
+      "has no usable API key",
+    ],
+    [
+      { orqAuthMethod: "cli_profile", orqProfile: "dev" },
+      [{ ...profile, apiKey: null }],
+      "has no usable API key",
+    ],
+    [
+      { orqAuthMethod: "stored_api_key", orqApiKeyCiphertext: null },
+      [],
+      "No saved API key is available",
+    ],
+    [{ orqAuthMethod: "bogus" }, [], "Unknown dashboard authentication method"],
+  ])("rejects %j", async (partial, profiles, message) => {
+    await expect(
+      resolveDashboardAuth(settings(partial as Partial<DashboardSettings>), {
+        profiles: profiles as never,
+      }),
+    ).rejects.toThrow(message);
+  });
 });

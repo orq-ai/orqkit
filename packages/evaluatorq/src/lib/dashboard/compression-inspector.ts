@@ -24,6 +24,7 @@ import {
   CompressionKnobs,
   type CompressionPreview,
   fetchOrqDocument,
+  grouped,
   InspectorSourceError,
   jevReductionPercent,
   KnobError,
@@ -31,11 +32,7 @@ import {
   previewDocument,
   readableReductionPercent,
 } from "./compression-inspector-data.js";
-import {
-  grouped,
-  knobsFormHtml,
-  PREVIEW_ROUTE,
-} from "./compression-inspector-knobs.js";
+import { knobsFormHtml, PREVIEW_ROUTE } from "./compression-inspector-knobs.js";
 import { csrfField, requestRejected } from "./security.js";
 import { page } from "./shell.js";
 
@@ -377,10 +374,8 @@ function sourceFailure(error: unknown, fallback: string): string {
     depth++
   )
     cause = cause.cause;
-  const message =
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
   console.warn(
-    `Compression inspector source failed: ${safeError(scrubKnownSecrets(message))}`,
+    `Compression inspector source failed (${cause instanceof Error ? cause.name : typeof cause})`,
   );
   if (isRenderLimit(cause))
     return safeError(scrubKnownSecrets((cause as Error).message));
