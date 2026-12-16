@@ -2,7 +2,11 @@ import { pythonJson } from "../formats/json.js";
 import { PYTHON_SHAPES, type ShapeRef } from "./python-shapes.js";
 import { isRecord } from "./records.js";
 
-export type PythonModel = keyof typeof PYTHON_SHAPES & string;
+export type PythonModel = keyof typeof PYTHON_SHAPES;
+
+const SHAPES: Readonly<
+  Record<string, Readonly<Record<string, readonly [string, ShapeRef]>>>
+> = PYTHON_SHAPES;
 
 const BY_PYTHON = new Map<string, Map<string, [string, ShapeRef]>>();
 
@@ -11,7 +15,7 @@ function byPython(model: string): Map<string, [string, ShapeRef]> {
   if (!map) {
     map = new Map();
     for (const [camel, [python, ref]] of Object.entries(
-      Object.hasOwn(PYTHON_SHAPES, model) ? PYTHON_SHAPES[model] : {},
+      Object.hasOwn(SHAPES, model) ? SHAPES[model] : {},
     ))
       map.set(python, [camel, ref]);
     BY_PYTHON.set(model, map);
@@ -37,7 +41,7 @@ function convert(value: unknown, ref: ShapeRef, write: boolean): unknown {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, convert(v, ref[1], write)]),
     );
-  const fields = Object.hasOwn(PYTHON_SHAPES, ref) ? PYTHON_SHAPES[ref] : {};
+  const fields = Object.hasOwn(SHAPES, ref) ? SHAPES[ref] : {};
   const reverse = byPython(ref);
   const out: [string, unknown][] = [];
   for (const [key, child] of Object.entries(value)) {

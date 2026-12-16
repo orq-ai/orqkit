@@ -1,8 +1,7 @@
-import { realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { resolve } from "node:path";
 
 import {
+  canonicalPath,
   type Fingerprint,
   fingerprint,
   readJsonCached as libraryReadJsonCached,
@@ -1194,14 +1193,6 @@ async function computeSimRunStats(
     score: simRunScore(data),
     target: simTarget(data),
   };
-}
-
-function canonicalPath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
 }
 
 async function cachedStats<T>(

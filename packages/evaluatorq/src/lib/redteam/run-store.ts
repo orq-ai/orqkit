@@ -10,6 +10,7 @@ import {
 import { isRecord } from "../common/records.js";
 import { REPLAY_VERSION, REPLAY_VERSION_KEY } from "../common/replay.js";
 import { getStoreDir } from "../common/run-store-dir.js";
+import { pythonIsoformat } from "../formats/time.js";
 import type { SaveMode } from "./contracts.js";
 import { DATAPOINTS_KEY, RUN_CONFIG_KEY } from "./replay.js";
 import type { RedTeamReport } from "./reports/models.js";
@@ -41,9 +42,7 @@ function pythonStageData(filename: string, data: unknown): unknown {
       : row,
   );
 }
-/** datetime.now(timezone.utc).isoformat(): microseconds and "+00:00". */
-const pythonUtcNow = (): string =>
-  new Date().toISOString().replace(/\.(\d{3})Z$/, ".$1000+00:00");
+const pythonUtcNow = (): string => pythonIsoformat(new Date());
 export const pythonReport = (report: RedTeamReport): Record<string, unknown> =>
   toPythonKeys(report.toJSON(), "RedTeamReport") as Record<string, unknown>;
 export async function saveRedteamStage(

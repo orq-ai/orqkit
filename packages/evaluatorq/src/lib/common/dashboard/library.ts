@@ -52,7 +52,7 @@ export function reportId(path: string): string {
 
 // Like Python's Path.resolve(): symlinks in the existing prefix still resolve
 // after the file itself is gone, so a deleted report keeps its id.
-function canonicalPath(path: string): string {
+export function canonicalPath(path: string): string {
   const absolute = resolvePath(path);
   try {
     return realpathSync(absolute);
@@ -340,20 +340,22 @@ async function reportSummary(
   }
 }
 
-export async function scan(
-  runsDirs: string | string[] = [],
-): Promise<ReportCard[]> {
+function resolveRoots(runsDirs: string | string[]): string[] {
   const given = Array.isArray(runsDirs) ? runsDirs : [runsDirs];
   const roots = given.length > 0 ? given : defaultRoots();
   const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const root of roots) {
+  return roots.filter((root) => {
     const resolved = canonicalPath(root);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      deduped.push(root);
-    }
-  }
+    if (seen.has(resolved)) return false;
+    seen.add(resolved);
+    return true;
+  });
+}
+
+export async function scan(
+  runsDirs: string | string[] = [],
+): Promise<ReportCard[]> {
+  const deduped = resolveRoots(runsDirs);
   const cards: ReportCard[] = [];
   for (const runsDir of deduped) {
     for (const record of await listRunRecords(runsDir)) {
@@ -380,17 +382,7 @@ export interface Fingerprint {
 export async function fingerprint(
   runsDirs: string | string[] = [],
 ): Promise<Fingerprint> {
-  const given = Array.isArray(runsDirs) ? runsDirs : [runsDirs];
-  const roots = given.length > 0 ? given : defaultRoots();
-  const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const root of roots) {
-    const resolved = canonicalPath(root);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      deduped.push(root);
-    }
-  }
+  const deduped = resolveRoots(runsDirs);
   let count = 0;
   let newest = 0n;
   const stamps: Array<[bigint, bigint]> = [];
