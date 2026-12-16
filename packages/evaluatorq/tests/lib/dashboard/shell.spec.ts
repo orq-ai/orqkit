@@ -18,6 +18,14 @@ afterAll(() => {
   else process.env.EVALUATORQ_DASHBOARD_SETTINGS = saved;
 });
 
+// Insights is not ported in this stack (RES-599): drop its nav link from the Python golden.
+function withoutInsightsNav(html: string): string {
+  return html.replace(
+    /<a class="nav-item[^"]*" href="\/insights">.*?<\/a>/,
+    "",
+  );
+}
+
 it("serves the checked dashboard stylesheet", () => {
   expect(createHash("sha256").update(dashboardCss()).digest("hex")).toBe(
     golden.css_sha,
@@ -30,7 +38,7 @@ it("renders pages like shell.py", async () => {
       activeSurface: "sim",
       actionsHtml: "<a>Export</a>",
     }),
-  ).toBe(golden.plain);
+  ).toBe(withoutInsightsNav(golden.plain));
   expect(
     await page("Report", '<div data-vega-for="c"></div>', {
       activeNav: "settings",
@@ -39,6 +47,8 @@ it("renders pages like shell.py", async () => {
       headHtml: "<meta name=x>",
       topbar: false,
     }),
-  ).toBe(golden.bare);
-  expect(sidebarHtml("compression-inspector", true)).toBe(golden.sidebar_ci);
+  ).toBe(withoutInsightsNav(golden.bare));
+  expect(sidebarHtml("compression-inspector", true)).toBe(
+    withoutInsightsNav(golden.sidebar_ci),
+  );
 });
