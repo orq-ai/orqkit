@@ -1163,6 +1163,16 @@ const snakeModel = (value: unknown): unknown =>
         Object.entries(value).map(([key, item]) => [snake(key), item]),
       )
     : value;
+const withoutNone = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutNone)
+    : record(value)
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, item]) => item !== null)
+            .map(([key, item]) => [key, withoutNone(item)]),
+        )
+      : value;
 
 function signalsDict(report: SignalReport | null): unknown {
   if (report === null) return null;
@@ -1180,14 +1190,24 @@ function signalsDict(report: SignalReport | null): unknown {
   };
 }
 
-/** The document as Python's `model_dump_json` writes it: snake_case metadata, compact. */
-export function traceDocumentJson(document: TraceDocument): string {
+/** The document as Python's `model_dump_json` writes it: snake_case metadata, compact or indented. */
+export function traceDocumentJson(
+  document: TraceDocument,
+  options: { indent?: number; excludeNone?: boolean } = {},
+): string {
   const metadata = snakeModel(document.metadata) as Row;
   metadata.signals = signalsDict(document.metadata.signals);
   metadata.dataset = snakeModel(document.metadata.dataset);
   metadata.outcome = snakeModel(document.metadata.outcome);
+  let value: unknown = {
+    metadata,
+    trajectory: document.trajectory.toModelDict(),
+  };
+  if (options.excludeNone) value = withoutNone(value);
   return pythonJson(
-    { metadata, trajectory: document.trajectory.toModelDict() },
-    { compact: true, ensureAscii: false },
+    value,
+    options.indent === undefined
+      ? { compact: true, ensureAscii: false }
+      : { indent: options.indent, ensureAscii: false },
   );
 }
