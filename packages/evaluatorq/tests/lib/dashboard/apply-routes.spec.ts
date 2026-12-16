@@ -1,10 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import {
   chmod,
+  mkdir,
   mkdtemp,
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -487,8 +489,25 @@ describe("recordAppliedOnReport", () => {
       applied_suggestions: ["x", "café", "y"],
     });
     expect(text).toContain('"caf\\u00e9"');
-    if (process.platform !== "win32") {
-      expect((await stat(path)).mode & 0o777).toBe(0o600);
-    }
+  });
+
+  it("writes through a symlinked directory without forcing 0600", async () => {
+    if (process.platform === "win32") return;
+    const dir = resolve(await mkdtemp(join(tmpdir(), "eq-record-")));
+    dirs.push(dir);
+    const real = join(dir, "real");
+    await mkdir(real);
+    await symlink(real, join(dir, "link"));
+    const path = join(real, "r.json");
+    await writeFile(path, "{}", { mode: 0o644 });
+    await recordAppliedOnReport(
+      join(dir, "link", "r.json"),
+      ["x"],
+      "applied_suggestions",
+    );
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      applied_suggestions: ["x"],
+    });
+    expect((await stat(path)).mode & 0o077).not.toBe(0);
   });
 });

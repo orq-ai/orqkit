@@ -1040,7 +1040,7 @@ function pickRow(title: string, note = "", badge?: [string, string]): string {
   return `<span class="rich-pick-id"><strong>${esc(title)}</strong>${noteHtml}</span>${badgeHtml}`;
 }
 
-const stripSlash = (text: string): string => text.replace(/\/+$/, "");
+export const stripSlash = (text: string): string => text.replace(/\/+$/, "");
 
 function richPick(
   name: string,

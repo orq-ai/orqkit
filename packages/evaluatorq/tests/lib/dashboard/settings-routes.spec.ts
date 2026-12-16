@@ -123,6 +123,17 @@ describe("settings routes", () => {
     );
   });
 
+  it("accepts Python-style underscored integers for the input cap", async () => {
+    const response = await post(app(), {
+      ...MODELS,
+      trace_input_chars: "20_000",
+    });
+    expect(response.status).toBe(303);
+    expect((await loadDashboardSettings(settingsFile)).traceInputChars).toBe(
+      20000,
+    );
+  });
+
   it("keeps future fields while saving known edits", async () => {
     const future = {
       future_flag: true,
