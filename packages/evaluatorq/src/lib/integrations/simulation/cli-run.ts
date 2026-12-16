@@ -19,6 +19,7 @@ import { BadParameter } from "../../common/errors.js";
 import { LLM_CREDENTIAL_PROVIDERS } from "../../common/llm-client.js";
 import { parseJsonOrValue } from "../../common/messages.js";
 import { roleModel } from "../../common/model-roles.js";
+import { isRecord } from "../../common/records.js";
 import { readManifest } from "../../common/run-manifest.js";
 import { OpenAIModelTarget } from "../../redteam/backends/openai.js";
 import { parseTarget, TargetKind } from "../../redteam/contracts.js";
@@ -141,10 +142,6 @@ const INPUT_FIELDS = [
   "previous_run",
 ];
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 export function loadDatapointRecords(path: string): Record<string, unknown>[] {
   if (!existsSync(path))
     throw new BadParameter(`Datapoints file not found: ${path}`);
@@ -164,7 +161,7 @@ export function loadDatapointRecords(path: string): Record<string, unknown>[] {
     } catch {
       invalid("Malformed JSON");
     }
-    if (!isObject(raw)) invalid("Expected an object");
+    if (!isRecord(raw)) invalid("Expected an object");
     const row = raw as Record<string, unknown>;
     if (Object.hasOwn(row, "persona") || Object.hasOwn(row, "scenario")) {
       if (!DatapointSchema.safeParse(row).success)
@@ -172,7 +169,7 @@ export function loadDatapointRecords(path: string): Record<string, unknown>[] {
       records.push(row);
       continue;
     }
-    if (!isObject(row.inputs))
+    if (!isRecord(row.inputs))
       invalid("Expected persona/scenario data or legacy inputs");
     const inputs = row.inputs as Record<string, unknown>;
     const persona = parseJsonOrValue(inputs.persona);
@@ -182,14 +179,14 @@ export function loadDatapointRecords(path: string): Record<string, unknown>[] {
       ["scenario", scenario, ["scenario_name", "goal"]],
     ] as const) {
       if (Object.hasOwn(inputs, field)) {
-        if (!isObject(value)) invalid(`Invalid ${field} inputs`);
+        if (!isRecord(value)) invalid(`Invalid ${field} inputs`);
       } else if (!legacy.every((key) => typeof inputs[key] === "string")) {
         invalid(`Legacy inputs require ${legacy.join(", ")}`);
       }
     }
     const candidate = {
       id: `dp_${randomUUID().replaceAll("-", "").slice(0, 12)}`,
-      persona: isObject(persona)
+      persona: isRecord(persona)
         ? persona
         : {
             name: inputs.persona_name,
@@ -200,7 +197,7 @@ export function loadDatapointRecords(path: string): Record<string, unknown>[] {
             communication_style: "casual",
             background: inputs.context ?? "",
           },
-      scenario: isObject(scenario)
+      scenario: isRecord(scenario)
         ? scenario
         : {
             name: inputs.scenario_name,

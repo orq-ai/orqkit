@@ -300,6 +300,21 @@ describe("eq sim simulate and run outputs match Python", () => {
     expect(r.calls[0]).not.toContain("reportPath");
   });
 
+  test("an abort ends the command with exit code 130", async () => {
+    const s = await setup();
+    s.io.simulate = (async () => {
+      const error = new Error("stop");
+      error.name = "AbortError";
+      throw error;
+    }) as never;
+    const code = await executeSimSimulate(
+      { datapoints: join(s.dir, "good.jsonl"), ...V, save: false, ...Q },
+      s.io,
+    );
+    expect(code).toBe(130);
+    expect(s.err()).toEndWith("^C aborted.\n");
+  });
+
   test("prints the run summary unless quiet, with the executive summary when asked", async () => {
     const loud = await invoke("simulate", (d) => ({
       datapoints: join(d, "envelope.jsonl"),

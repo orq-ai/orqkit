@@ -384,7 +384,10 @@ sim
   .description("List recent simulation runs.")
   .option("-n, --limit <count>", "Maximum number of runs to show", integer)
   .option("--json", "Emit runs as a JSON array on stdout")
-  .option("-f, --full", "Render the full table without truncating columns")
+  .option(
+    "-f, --full",
+    "Accepted for compatibility; has no effect because columns are never truncated",
+  )
   .action(runSimRuns);
 
 function simSharedOptions(command: Command): Command {

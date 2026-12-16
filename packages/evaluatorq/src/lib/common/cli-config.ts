@@ -9,12 +9,9 @@ import {
 } from "./model-roles.js";
 import { type ConfigRef, PYTHON_CONFIG_KEYS } from "./python-config-keys.js";
 import { pythonJsonDumps } from "./python-json.js";
+import { isRecord } from "./records.js";
 
-export const STDIN_SOURCE = "-";
-
-export function examples(...lines: string[]): string {
-  return ["Examples", ...lines].join("\n");
-}
+const STDIN_SOURCE = "-";
 
 export interface Flag {
   param: string;
@@ -84,7 +81,7 @@ export function resolveConfig<T>(
   return validate(model, merged, "", null);
 }
 
-export function parseJsonConfig(
+function parseJsonConfig(
   raw: string,
   model: ConfigModel<unknown>,
   options: { flag: string; origin?: string | null },
@@ -108,7 +105,7 @@ export function parseJsonConfig(
   return data as Record<string, unknown>;
 }
 
-export function loadConfig(
+function loadConfig(
   source: string,
   model: ConfigModel<unknown>,
   options: { flag?: string; readStdin?: () => string } = {},
@@ -138,7 +135,7 @@ export function loadConfig(
   return parseJsonConfig(raw, model, { flag: flagName, origin });
 }
 
-export function unknownConfigKeys(model: string, data: unknown): string[] {
+function unknownConfigKeys(model: string, data: unknown): string[] {
   const found: string[] = [];
   walk([model], data, "", found);
   return [...new Set(found)];
@@ -236,7 +233,7 @@ function setPath(
   node[leaf] = value;
 }
 
-export function deepMerge(
+function deepMerge(
   base: Record<string, unknown>,
   updates: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -244,15 +241,9 @@ export function deepMerge(
   for (const [key, value] of Object.entries(updates)) {
     const current = merged[key];
     merged[key] =
-      isPlainObject(current) && isPlainObject(value)
-        ? deepMerge(current, value)
-        : value;
+      isRecord(current) && isRecord(value) ? deepMerge(current, value) : value;
   }
   return merged;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 export function echoJson(
