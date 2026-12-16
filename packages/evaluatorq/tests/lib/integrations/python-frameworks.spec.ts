@@ -328,3 +328,20 @@ test("an evaluatorq older than the worker contract is rejected with the fix", as
     await target.close();
   }
 });
+
+test("mapError names the python framework error classes", async () => {
+  const target = new CrewAITarget(options());
+  try {
+    expect(target.mapError(new PythonFrameworkTimeoutError("slow"))).toEqual({
+      code: "timeout",
+      message: "slow",
+    });
+    expect(target.mapError(new PythonFrameworkError("bad"))).toEqual({
+      code: "python_framework_error",
+      message: "bad",
+    });
+    expect(target.mapError(new Error("other"))).toBeNull();
+  } finally {
+    await target.close();
+  }
+});

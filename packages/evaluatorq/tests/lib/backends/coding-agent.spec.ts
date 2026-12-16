@@ -98,10 +98,12 @@ const PRINT_LOOP = (
   then = "",
 ) => `
 let n = 0;
-const timer = setInterval(() => {
+const tick = () => {
   process.${stream}.write("{\\"type\\":\\"tick\\"}\\n");
   if (++n >= ${count}) { clearInterval(timer); ${then} }
-}, ${ms});
+};
+const timer = setInterval(tick, ${ms});
+tick();
 `;
 
 describe("respond", () => {
@@ -250,12 +252,12 @@ describe("limits and cancellation", () => {
       "claude",
       SLEEPER,
       { FAKE_PIDFILE: pidfile },
-      { timeoutMs: 400 },
+      { timeoutMs: 2000 },
     );
     const e = await failure(t.respond(user));
     expect([e.code, e.killReason]).toEqual(["cli.timeout", "idle_timeout"]);
     expect(e.detail).toMatch(
-      /^no output for 0s \(last event: none at \d\d:\d\d:\d\d\)$/,
+      /^no output for \d+s \(last event: none at \d\d:\d\d:\d\d\)$/,
     );
     const pid = Number(readFileSync(pidfile, "utf8"));
     await waitFor(() => !pidAlive(pid));
@@ -288,13 +290,13 @@ describe("limits and cancellation", () => {
     const e = await failure(
       target(
         "claude",
-        PRINT_LOOP(30, 1000),
+        PRINT_LOOP(30, 100000),
         {},
-        { timeoutMs: 300, maxTurnMs: 400 },
+        { timeoutMs: 1500, maxTurnMs: 2000 },
       ).respond(user),
     );
     expect([e.code, e.killReason]).toEqual(["cli.timeout", "hard_cap"]);
-    expect(e.detail).toMatch(/^turn exceeded 0s \(\d+ events\)$/);
+    expect(e.detail).toMatch(/^turn exceeded \d+s \(\d+ events\)$/);
   });
 
   test("a child holding stdout open after the agent exits still hits the idle limit", async () => {

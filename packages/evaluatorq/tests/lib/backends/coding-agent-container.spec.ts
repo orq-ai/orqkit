@@ -93,7 +93,6 @@ beforeEach(() => {
     FAKE_LOG: join(dir, "log"),
     FAKE_STDOUT: join(FIXTURES, "claude_tool.jsonl"),
   });
-  containerRuntime.installExitHooks = () => {};
   processHooks.install = () => {};
   containerRuntime.startHeartbeat = () => {};
   warn = spyOn(console, "warn").mockImplementation(() => {});

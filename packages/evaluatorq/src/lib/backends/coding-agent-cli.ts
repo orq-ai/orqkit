@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 
+import { pyRepr } from "../common/sanitize.js";
 import {
   CODING_AGENT_BUILD_DIR,
   cliPrefix,
   DEFAULT_CODING_AGENT_IMAGE,
-  pyRepr,
 } from "./container.js";
 
 export interface BuildImageOptions {

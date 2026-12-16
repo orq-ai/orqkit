@@ -10,8 +10,9 @@ import {
   isRelativeTo,
   onProcessExit,
   processHooks,
-  runExitCleanups,
+  resolveLoose,
 } from "../common/process.js";
+import { pyRepr } from "../common/sanitize.js";
 
 // src/lib/backends and dist/lib/backends both sit three levels below the package root.
 const PACKAGE_ROOT = join(
@@ -71,27 +72,12 @@ const MANAGED_VALUE_FLAGS = new Set(["--entrypoint", "--user", "-u"]);
 // The packaged image's `agent` user. A Windows host has no uid to map, so the container runs as this one.
 export const IMAGE_AGENT_ID = 1001;
 
-/** Python `repr()` of a string, which the error and warning texts quote values with. */
-export function pyRepr(value: string): string {
-  const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
-  let body = "";
-  for (const char of value) {
-    const code = char.codePointAt(0) ?? 0;
-    if (char === "\\") body += "\\\\";
-    else if (char === quote) body += `\\${quote}`;
-    else if (char === "\n") body += "\\n";
-    else if (char === "\r") body += "\\r";
-    else if (char === "\t") body += "\\t";
-    else if (code < 0x20 || code === 0x7f)
-      body += `\\x${code.toString(16).padStart(2, "0")}`;
-    else body += char;
-  }
-  return `${quote}${body}${quote}`;
-}
-
 /** A command the user can paste into a terminal: `shlex.join` on POSIX, `list2cmdline` on Windows. */
-export function shellJoin(args: readonly string[]): string {
-  if (process.platform === "win32") return args.map(cmdlineArg).join(" ");
+export function shellJoin(
+  args: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "win32") return args.map(cmdlineArg).join(" ");
   return args
     .map((arg) => {
       if (arg === "") return "''";
@@ -407,11 +393,12 @@ export function unsafeMounts(
         : undefined;
     if (src) sources.push([src, flag === "--mount"]);
   });
-  const resolvedRoot = resolve(root);
+  const resolvedRoot = resolveLoose(root);
   const unsafe: string[] = [];
   for (const [src, mountSource] of sources) {
     if (src.startsWith("/")) {
-      if (!isRelativeTo(resolve(src), resolvedRoot)) unsafe.push(src);
+      if (!isRelativeTo(resolveLoose(resolve(src)), resolvedRoot))
+        unsafe.push(src);
     } else if (
       mountSource ||
       src.startsWith(".") ||
@@ -552,7 +539,6 @@ export const hookState: HookState = {
 
 /** Seams tests replace: process cleanup hooks, the heartbeat, removal and the clock. */
 export const containerRuntime = {
-  installExitHooks: () => processHooks.install(),
   startHeartbeat: () => startHeartbeat(),
   removeContainers: (
     binary: string,
@@ -566,7 +552,7 @@ export const containerRuntime = {
 /** Track a container and ensure process cleanup and heartbeat are active. */
 export function register(name: string, live: LiveContainer): void {
   LIVE_CONTAINERS.set(name, live);
-  containerRuntime.installExitHooks();
+  processHooks.install();
   containerRuntime.startHeartbeat();
 }
 
@@ -920,4 +906,3 @@ export async function sweepOrphans(
 onProcessExit(removeLiveContainers);
 
 /** Run process cleanups, then remove every registered container. */
-export const removeAll = runExitCleanups;
