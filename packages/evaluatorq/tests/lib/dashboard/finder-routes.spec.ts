@@ -281,7 +281,7 @@ test("start without a waiting plan is a 409", async () => {
   );
 });
 
-test("export is 404 until completed, then downloads and saves JSON", async () => {
+test("export is 404 until completed, then downloads JSON", async () => {
   expect((await get("/find/export.json?surface=search")).status).toBe(404);
   await post("/find/run", { query: "q", surface: "search" });
   store.complete();
