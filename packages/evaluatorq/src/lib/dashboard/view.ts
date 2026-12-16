@@ -15,9 +15,11 @@ import {
 } from "../common/reports/md-helpers.js";
 import {
   groupThousands,
+  parsePythonFloat,
   pyFixed,
   pyG,
 } from "../common/reports/number-format.js";
+import { pythonTitle } from "../common/sanitize.js";
 import { durationSeconds, type RunManifest } from "../contracts.js";
 import { TURN_METRICS } from "../integrations/simulation/metrics.js";
 import type {
@@ -68,13 +70,6 @@ const fmtCost = (cost: number | null): string =>
   cost === null ? "—" : reportFmtCost(cost);
 
 const int = (n: number): string => groupThousands(String(Math.trunc(n)));
-
-function titleCase(text: string): string {
-  return text.replace(
-    /[A-Za-z]+/g,
-    (w) => w[0].toUpperCase() + w.slice(1).toLowerCase(),
-  );
-}
 
 function coverage(
   pricedCalls: number,
@@ -147,7 +142,7 @@ const STATUS_BADGES: Readonly<Record<string, [string, string]>> = {
 };
 
 function runStatusBadge(status: string): string {
-  const [label, cls] = STATUS_BADGES[status] ?? [titleCase(status), status];
+  const [label, cls] = STATUS_BADGES[status] ?? [pythonTitle(status), status];
   return `<span class="status-badge ${esc(cls)}"><span class="dot"></span>${esc(label)}</span>`;
 }
 
@@ -207,7 +202,7 @@ function recentRunsTable(rows: readonly RunRow[]): string {
   ];
   for (const r of rows) {
     const [label, status] = LIFECYCLE_PILL[r.status] ?? [
-      titleCase(r.status),
+      pythonTitle(r.status),
       "neutral",
     ];
     const err = r.error ? LOAD_ERROR : "";
@@ -344,7 +339,7 @@ export function landingBody(data: Landing): string {
   );
 
   const sevRows = data.severity.map(
-    ([s, n]) => [titleCase(s), n] as [string, number],
+    ([s, n]) => [pythonTitle(s), n] as [string, number],
   );
   const sevColors = data.severity.map(
     ([s]) => SEVERITY_PALETTE[s] ?? "var(--text-faint)",
@@ -1055,11 +1050,6 @@ function fmtRangeValue(value: number, step: string): string {
   return step === "1" ? String(Math.trunc(value)) : pyG(value);
 }
 
-function parseFloatStrict(raw: string): number | null {
-  const value = Number(raw.trim());
-  return raw.trim() === "" || Number.isNaN(value) ? null : value;
-}
-
 function rangeEngaged(
   sel: readonly string[],
   minVal: number,
@@ -1069,7 +1059,7 @@ function rangeEngaged(
   if (sel.length === 0) {
     return false;
   }
-  const value = parseFloatStrict(sel[0]);
+  const value = parsePythonFloat(sel[0]);
   if (value === null) {
     return false;
   }
@@ -1090,7 +1080,7 @@ function rangeControl(
 ): string {
   const { minVal, maxVal, step, sel, floor, showMax = false } = opts;
   const dflt = floor ? minVal : maxVal;
-  const value = (sel.length ? parseFloatStrict(sel[0]) : null) ?? dflt;
+  const value = (sel.length ? parsePythonFloat(sel[0]) : null) ?? dflt;
   const engaged = rangeEngaged(sel, minVal, maxVal, floor);
   const readoutCls = engaged
     ? "filter-slider-readout is-engaged"
@@ -1249,7 +1239,7 @@ function simFilterRail(
     const metricSel = selections[dimKey] ?? [];
     moreActive += Number(rangeEngaged(metricSel, 0, 1, metric.highIsRisky));
     moreRows.push(
-      rangeControl(dimKey, `${prefix} ${titleCase(metric.label)}`, {
+      rangeControl(dimKey, `${prefix} ${pythonTitle(metric.label)}`, {
         minVal: 0,
         maxVal: 1,
         step: "0.05",

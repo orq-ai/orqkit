@@ -97,7 +97,10 @@ export interface CapabilityClassificationOptions {
   pipelineConfig?: LLMConfig | null;
   signal?: AbortSignal;
 }
-function propagateClassifierError(error: unknown, signal?: AbortSignal): void {
+export function propagateClassifierError(
+  error: unknown,
+  signal?: AbortSignal,
+): void {
   if (
     signal?.aborted ||
     isConnectionError(error) ||

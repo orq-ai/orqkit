@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { OrqCLIError, safeError } from "../common/cli-oauth.js";
+import { LruCache } from "../common/lru.js";
 import { ModelInputCapError } from "../common/model-input.js";
 import { scrubKnownSecrets } from "../common/redact.js";
 import { esc } from "../common/reports/html-helpers.js";
@@ -67,22 +68,16 @@ interface Cached {
 }
 
 export class DocumentCache {
-  private readonly entries = new Map<string, Cached>();
+  private readonly entries = new LruCache<string, Cached>(MAX_CACHED_DOCUMENTS);
 
   put(document: TraceDocument, sourcePath: string | null): string {
     const token = randomBytes(16).toString("base64url");
     this.entries.set(token, { document, sourcePath });
-    while (this.entries.size > MAX_CACHED_DOCUMENTS)
-      this.entries.delete(this.entries.keys().next().value as string);
     return token;
   }
 
   get(token: string): Cached | null {
-    const entry = this.entries.get(token);
-    if (entry === undefined) return null;
-    this.entries.delete(token);
-    this.entries.set(token, entry);
-    return entry;
+    return this.entries.get(token) ?? null;
   }
 }
 

@@ -6,7 +6,7 @@ import {
   kpiCards,
   pct,
 } from "../common/reports/html-helpers.js";
-import { pyFixed } from "../common/reports/number-format.js";
+import { coerceInt, pyFixed } from "../common/reports/number-format.js";
 import { pythonStrip } from "../common/sanitize.js";
 import { resolveOrqHost } from "../orq-host.js";
 import { REPORT_TAB_RENDERERS } from "../redteam/reports/html-sections.js";
@@ -103,9 +103,9 @@ export function zeroEvaluatedAttacks(
   summary: Record<string, unknown>,
 ): boolean {
   if (summary.evaluated_attacks == null) return false;
-  if (summary.total_attacks != null && n(summary.total_attacks) === 0)
+  if (summary.total_attacks != null && coerceInt(summary.total_attacks) === 0)
     return false;
-  return n(summary.evaluated_attacks) === 0;
+  return coerceInt(summary.evaluated_attacks) === 0;
 }
 export function redteamExecSummary(
   summary: Row,

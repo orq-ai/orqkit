@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { inspect } from "node:util";
 
-import { resolveDashboardAuth } from "../../../src/lib/dashboard/auth.js";
+import {
+  buildOrqClient,
+  DashboardAuth,
+  resolveDashboardAuth,
+} from "../../../src/lib/dashboard/auth.js";
 import type { DashboardSettings } from "../../../src/lib/trace-finder/settings.js";
 
 const profile = {
@@ -124,4 +128,28 @@ describe("dashboard auth", () => {
       }),
     ).rejects.toThrow(message);
   });
+
+  it("builds an SDK client against the auth base URL for API-key methods", async () => {
+    const client = (await buildOrqClient(
+      new DashboardAuth("environment", "sk-test", "https://sdk.example"),
+    )) as unknown as { _options: { serverURL: string } };
+    expect(client._options.serverURL).toBe("https://sdk.example");
+  });
+
+  it.skipIf(Bun.which("orq") === null)(
+    "builds a CLI client scoped to the workspace and project for cli_oauth",
+    async () => {
+      const client = (await buildOrqClient(
+        new DashboardAuth("cli_oauth", null, "https://cli.example"),
+        { workspace: "ws", project: "proj" },
+      )) as unknown as {
+        cli: { serverUrl: string; workspace: string; project: string };
+      };
+      expect(client.cli).toMatchObject({
+        serverUrl: "https://cli.example",
+        workspace: "ws",
+        project: "proj",
+      });
+    },
+  );
 });

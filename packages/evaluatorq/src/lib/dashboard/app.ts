@@ -14,6 +14,10 @@ import {
   scan,
 } from "../common/dashboard/library.js";
 import { LruCache } from "../common/lru.js";
+import {
+  parsePythonFloat,
+  parsePythonInt,
+} from "../common/reports/number-format.js";
 import { listManifests } from "../common/run-manifest.js";
 import { pythonJson } from "../formats/json.js";
 import { getSimulationRunsDir } from "../integrations/simulation/run-store.js";
@@ -80,9 +84,7 @@ const attachment = (body: string, type: string, filename: string) =>
 
 export function paging(query: URLSearchParams): [number, number] {
   const int = (raw: string | null, fallback: number) =>
-    raw !== null && /^\s*[+-]?\d+\s*$/.test(raw)
-      ? Number.parseInt(raw, 10)
-      : fallback;
+    (raw === null ? null : parsePythonInt(raw)) ?? fallback;
   const pg = int(query.get("page"), 1);
   let perPage = int(query.get("per_page"), RUN_PAGE_SIZES[0] as number);
   if (!RUN_PAGE_SIZES.includes(perPage)) perPage = RUN_PAGE_SIZES[0] as number;
@@ -99,8 +101,7 @@ export function csvSafe(value: unknown): unknown {
 }
 
 function isPyFloat(value: string): boolean {
-  const s = value.trim().replaceAll("_", "");
-  return /^[+-]?((\d+\.?\d*|\.\d+)(e[+-]?\d+)?|inf(inity)?|nan)$/i.test(s);
+  return parsePythonFloat(value) !== null;
 }
 
 function csvCell(value: unknown): string {

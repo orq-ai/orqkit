@@ -72,15 +72,12 @@ export function sniffKind(data: ReportData): ReportSurface | null {
   return null;
 }
 
-const isReportObject = (parsed: unknown): parsed is ReportData =>
-  isRecord(parsed);
-
 export async function loadSurface(
   path: string,
 ): Promise<[ReportSurface | null, ReportData]> {
   try {
     const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (!isReportObject(parsed)) {
+    if (!isRecord(parsed)) {
       return [null, {}];
     }
     return [sniffKind(parsed), parsed];
@@ -225,17 +222,19 @@ async function card(path: string): Promise<ReportCard | null> {
   };
 }
 
-export async function scan(runsDirs: string | string[]): Promise<ReportCard[]> {
+function uniqueRoots(runsDirs: string | string[]): string[] {
   const roots = Array.isArray(runsDirs) ? runsDirs : [runsDirs];
   const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const root of roots) {
+  return roots.filter((root) => {
     const resolved = canonicalPath(root);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      deduped.push(root);
-    }
-  }
+    if (seen.has(resolved)) return false;
+    seen.add(resolved);
+    return true;
+  });
+}
+
+export async function scan(runsDirs: string | string[]): Promise<ReportCard[]> {
+  const deduped = uniqueRoots(runsDirs);
   const cards: ReportCard[] = [];
   for (const runsDir of deduped) {
     for (const record of await listRunRecords(runsDir)) {
@@ -261,16 +260,7 @@ export interface Fingerprint {
 export async function fingerprint(
   runsDirs: string | string[] = [],
 ): Promise<Fingerprint> {
-  const roots = Array.isArray(runsDirs) ? runsDirs : [runsDirs];
-  const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const root of roots) {
-    const resolved = canonicalPath(root);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      deduped.push(root);
-    }
-  }
+  const deduped = uniqueRoots(runsDirs);
   let count = 0;
   let newest = 0n;
   const stamps: Array<[bigint, bigint]> = [];

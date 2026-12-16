@@ -3,12 +3,10 @@ import { z } from "zod/v4";
 
 import { executeChatParse } from "../../common/llm-call.js";
 import { coerceContentText } from "../../common/messages.js";
-import { isConnectionError } from "../../common/retry.js";
 import { delimit } from "../../common/sanitize.js";
 import {
   callTargetWithRetry,
   closeTarget,
-  extractStatusCode,
   type TargetCallResult,
 } from "../../common/target-call.js";
 import {
@@ -25,7 +23,10 @@ import {
 import { AgentCapability } from "../contracts.js";
 import { withRedteamLlmSpan } from "../tracing.js";
 import { safeSubstitute } from "../utils.js";
-import { AgentCapabilities } from "./capability-classifier.js";
+import {
+  AgentCapabilities,
+  propagateClassifierError,
+} from "./capability-classifier.js";
 
 export const PROBES: Readonly<Record<string, readonly string[]>> = {
   memory: [
@@ -342,11 +343,6 @@ export interface BlackboxClassificationOptions {
   pipelineConfig?: LLMConfig | null;
 }
 
-function propagateJudgeError(error: unknown): void {
-  if (isConnectionError(error) || extractStatusCode(error) !== null)
-    throw error;
-}
-
 export async function classifyAgentCapabilitiesBlackbox(
   agentTarget: AgentTarget,
   client: OpenAI,
@@ -373,7 +369,7 @@ export async function classifyAgentCapabilitiesBlackbox(
   try {
     inference = await judgeTranscript(transcript, client, model, cfg);
   } catch (error) {
-    propagateJudgeError(error);
+    propagateClassifierError(error);
     console.error(
       "Blackbox judge call failed, strategies will be included optimistically",
       error,

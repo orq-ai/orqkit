@@ -11,7 +11,11 @@ import {
 import { exactSum } from "../common/jury.js";
 import { LruCache } from "../common/lru.js";
 import { isRecord } from "../common/records.js";
-import { pyRound } from "../common/reports/number-format.js";
+import {
+  coerceInt as asInt,
+  parsePythonFloat,
+  pyRound,
+} from "../common/reports/number-format.js";
 import { SEVERITY_ORDER } from "../common/reports/palette.js";
 import { isErroredResult } from "../integrations/simulation/metrics.js";
 import { zeroEvaluatedAttacks } from "./redteam-report-tabs.js";
@@ -41,32 +45,9 @@ function asFloatOrNone(value: unknown): number | null {
     return value ? 1 : 0;
   }
   if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed === "") {
-      return null;
-    }
-    const parsed = Number(trimmed);
-    return Number.isNaN(parsed) ? null : parsed;
+    return parsePythonFloat(value);
   }
   return null;
-}
-
-function asInt(value: unknown, def = 0): number {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? Math.trunc(value) : def;
-  }
-  if (typeof value === "boolean") {
-    return value ? 1 : 0;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed === "") {
-      return def;
-    }
-    const parsed = Number(trimmed);
-    return Number.isInteger(parsed) ? parsed : def;
-  }
-  return def;
 }
 
 function tokensTotal(usage: unknown): number {
@@ -235,11 +216,7 @@ export function RunRow(input: {
 }
 
 function formatWhen(date: Date): string {
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const hour = String(date.getUTCHours()).padStart(2, "0");
-  const minute = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${date.getUTCFullYear()}-${month}-${day} ${hour}:${minute}`;
+  return date.toISOString().slice(0, 16).replace("T", " ");
 }
 
 function lifecycleStatus(options: {
