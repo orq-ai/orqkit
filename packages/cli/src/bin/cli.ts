@@ -73,7 +73,7 @@ program
   .option("--text <text>", "Find text in session messages")
   .option("--limit <count>", "Maximum sessions to list", integer)
   .option("--json", "Output sessions as JSON")
-  .option("--export <path>", "Write a session snapshot")
+  .option("--export <path>", "Write a local trace snapshot")
   .action(runSessions);
 
 program.parse(process.argv);
