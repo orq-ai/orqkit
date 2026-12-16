@@ -16,6 +16,9 @@ export const TASKS: Readonly<Record<string, Role>> = {
   "finder.compiler": "fast",
   "finder.filters": "fast",
   "finder.classifier": "classifier",
+  "insights.summary": "smart",
+  "insights.labels": "classifier",
+  "insights.embedding": "embedding",
   signals: "classifier",
   apply: "smart",
 };
