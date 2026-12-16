@@ -22,8 +22,7 @@ import { comparePage, loadComparePair } from "./compare-page.js";
 import { minuteStamp, pyInt, signed } from "./format.js";
 import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
-import { page } from "./shell.js";
-import { panel, reportBackLink } from "./view.js";
+import { panel } from "./view.js";
 
 export type SimCompareEntry = SimulationEntryView & {
   goal_completion_score: number;
