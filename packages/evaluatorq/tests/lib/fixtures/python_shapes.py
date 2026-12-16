@@ -1,18 +1,19 @@
 import json, sys, typing, types
 from importlib.metadata import version
 
-if version('evaluatorq') != '1.118.0':
-    raise SystemExit('Use evaluatorq v1.118.0, commit d82e950fbb996c0ab7e7dbf034171b31b2aae91b')
+if version('evaluatorq') != '1.85.0':
+    raise SystemExit('Use evaluatorq v1.85.0, commit a59c3a862dcb6a991ba660fe1bd13f56838b73ed')
 
 import typing_extensions
 from pydantic import BaseModel
 from evaluatorq.pairwise_run import PairwiseRun
 from evaluatorq.trace_finder.settings import DashboardSettings
 from evaluatorq.redteam.contracts import AttackStrategy, RedTeamReport
+from evaluatorq.insights.models import InsightsRun
 from evaluatorq.simulation.contracts import SimulationRun
 from evaluatorq.types import DataPointResult
 ROOTS = {'PairwiseRun': PairwiseRun, 'DashboardSettings': DashboardSettings,
-         'RedTeamReport': RedTeamReport, 'DataPointResult': DataPointResult,
+         'RedTeamReport': RedTeamReport, 'InsightsRun': InsightsRun, 'DataPointResult': DataPointResult,
          'AttackStrategy': AttackStrategy, 'SimulationRun': SimulationRun}
 models = {}
 def camel(n):
