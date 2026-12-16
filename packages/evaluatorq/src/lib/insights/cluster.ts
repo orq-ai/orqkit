@@ -29,7 +29,6 @@ export function centroids(
     }),
   );
 }
-export { cosineSimilarity };
 export function nearestNeighbours(
   cents: Readonly<Record<number, readonly number[]>>,
   k = 3,

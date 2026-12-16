@@ -1,4 +1,4 @@
-import { pythonString } from "../common/sanitize.js";
+import { pythonRepr } from "../common/sanitize.js";
 import {
   type DimensionResult,
   type LabelSpec,
@@ -8,7 +8,6 @@ import {
   type TraceInsight,
 } from "./models.js";
 
-const repr = (value: string) => pythonString([value]).slice(1, -1);
 export function priorityPoints(
   traces: readonly TraceInsight[],
   dimension: DimensionResult,
@@ -23,19 +22,19 @@ export function priorityPoints(
   if (options.satisfactionSpec.kind !== "score")
     return [
       null,
-      `the ${repr(satisfaction)} label must be a score label for the priority matrix`,
+      `the ${pythonRepr(satisfaction)} label must be a score label for the priority matrix`,
     ];
   if (!traces.some((trace) => Object.hasOwn(trace.labels, satisfaction)))
     return [
       null,
-      `the ${repr(satisfaction)} label was not requested for this run`,
+      `the ${pythonRepr(satisfaction)} label was not requested for this run`,
     ];
   const errorsRequested = traces.some((trace) =>
     Object.hasOwn(trace.labels, errors),
   );
   const degraded = errorsRequested
     ? null
-    : `error share taken from summary assistant_errors; the ${repr(errors)} label was not requested`;
+    : `error share taken from summary assistant_errors; the ${pythonRepr(errors)} label was not requested`;
   const byId = new Map(traces.map((trace) => [trace.traceId, trace])),
     points: PriorityPoint[] = [];
   let withSatisfaction = 0,
@@ -104,8 +103,8 @@ export function priorityPoints(
       !errorsRequested &&
       withSatisfaction > 0 &&
       withoutSummaries === withSatisfaction
-        ? `no base cluster in dimension ${repr(dimension.name)} with a ${repr(satisfaction)} answer has a summary assistant_errors value`
-        : `no base cluster in dimension ${repr(dimension.name)} has a ${repr(satisfaction)} answer`;
+        ? `no base cluster in dimension ${pythonRepr(dimension.name)} with a ${pythonRepr(satisfaction)} answer has a summary assistant_errors value`
+        : `no base cluster in dimension ${pythonRepr(dimension.name)} has a ${pythonRepr(satisfaction)} answer`;
     return [null, reason];
   }
   return [points, degraded];

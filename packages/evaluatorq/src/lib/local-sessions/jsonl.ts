@@ -2,6 +2,7 @@ import { open, readFile, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
 
 import { getField } from "../common/fields.js";
+import { isRecord } from "../common/records.js";
 import { parseIso } from "../formats/time.js";
 import {
   type ParsedSession,
@@ -24,6 +25,8 @@ export const HEAD_BYTES = 262144;
 export const TAIL_BYTES = 262144;
 export const TEXT_CHARS = 200;
 export type SessionRecord = Record<string, unknown>;
+export const obj = (value: unknown): SessionRecord =>
+  isRecord(value) ? value : {};
 function decode(lines: readonly Buffer[]): {
   records: SessionRecord[];
   skipped: number;
@@ -35,12 +38,7 @@ function decode(lines: readonly Buffer[]): {
     if (!text) continue;
     try {
       const record: unknown = JSON.parse(text);
-      if (
-        record !== null &&
-        typeof record === "object" &&
-        !Array.isArray(record)
-      )
-        records.push(record as SessionRecord);
+      if (isRecord(record)) records.push(record as SessionRecord);
       else skipped++;
     } catch {
       skipped++;

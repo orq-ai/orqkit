@@ -11,13 +11,14 @@ import {
   trimToolText,
   userText,
 } from "./items.js";
-import { parseSession, type SessionRecord, summarizeSession } from "./jsonl.js";
+import {
+  obj,
+  parseSession,
+  type SessionRecord,
+  summarizeSession,
+} from "./jsonl.js";
 import type { SessionSummary } from "./models.js";
 
-const obj = (value: unknown): SessionRecord =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as SessionRecord)
-    : {};
 const dropped = new Set([
   "title",
   "session",

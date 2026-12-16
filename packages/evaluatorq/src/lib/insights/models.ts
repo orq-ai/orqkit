@@ -10,6 +10,7 @@ import { roleModel } from "../common/model-roles.js";
 import { pyRound } from "../common/reports/number-format.js";
 import {
   pythonCasefold,
+  pythonRepr,
   pythonString,
   pythonStrip,
 } from "../common/sanitize.js";
@@ -88,7 +89,7 @@ export function ensureUniqueTraceIds(
   for (const trace of traces) {
     if (seen.has(trace.traceId))
       throw new Error(
-        `trace_id values must be unique for analysis; select one span per trace or use distinct dataset-row trace IDs (duplicate trace_id=${pythonString([trace.traceId]).slice(1, -1)})`,
+        `trace_id values must be unique for analysis; select one span per trace or use distinct dataset-row trace IDs (duplicate trace_id=${pythonRepr(trace.traceId)})`,
       );
     seen.add(trace.traceId);
   }
@@ -620,7 +621,7 @@ export const InsightsRunSchema = signalModel({
       if (identities.has(key))
         ctx.addIssue({
           code: "custom",
-          message: `traces must have unique (trace_id, span_id) pairs; duplicate trace_id=${pythonString([trace.traceId]).slice(1, -1)}, span_id=${pythonString([trace.spanId]).slice(1, -1)}`,
+          message: `traces must have unique (trace_id, span_id) pairs; duplicate trace_id=${pythonRepr(trace.traceId)}, span_id=${pythonRepr(trace.spanId)}`,
         });
       identities.add(key);
     }
@@ -641,7 +642,7 @@ export const InsightsRunSchema = signalModel({
       if (kind === undefined) {
         ctx.addIssue({
           code: "custom",
-          message: `trace ${pythonString([trace.traceId]).slice(1, -1)} has unconfigured label ${pythonString([name]).slice(1, -1)}`,
+          message: `trace ${pythonRepr(trace.traceId)} has unconfigured label ${pythonRepr(name)}`,
         });
         continue;
       }
@@ -655,7 +656,7 @@ export const InsightsRunSchema = signalModel({
       )
         ctx.addIssue({
           code: "custom",
-          message: `trace ${pythonString([trace.traceId]).slice(1, -1)} label ${pythonString([name]).slice(1, -1)} has a value incompatible with ${pythonString([kind]).slice(1, -1)}`,
+          message: `trace ${pythonRepr(trace.traceId)} label ${pythonRepr(name)} has a value incompatible with ${pythonRepr(kind)}`,
         });
     }
 });

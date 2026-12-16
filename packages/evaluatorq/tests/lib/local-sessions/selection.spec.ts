@@ -72,3 +72,55 @@ test("session selection accepts a source-root file and rejects symlink escapes",
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("session snapshot reports unreadable refs and rejects bad selections", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "session-snap-")),
+    previous = process.env.CODEX_HOME;
+  try {
+    process.env.CODEX_HOME = dir;
+    const root = join(dir, "sessions");
+    await mkdir(root);
+    const path = join(root, "rollout-good.jsonl");
+    await writeFile(
+      path,
+      [
+        {
+          type: "session_meta",
+          payload: { id: "snap", timestamp: "2026-11-10T00:00:00Z" },
+        },
+        {
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: "hello" }],
+          },
+        },
+      ]
+        .map((value) => JSON.stringify(value))
+        .join("\n"),
+    );
+    const bad = { source: "codex" as const, path: join(dir, "missing.jsonl") };
+    const { buildSessionSnapshot } = await import(
+      "../../../src/lib/local-sessions/snapshot.js"
+    );
+    const { MAX_SELECTED_SESSIONS } = await import(
+      "../../../src/lib/local-sessions/models.js"
+    );
+    const frozen = await buildSessionSnapshot([{ source: "codex", path }, bad]);
+    expect(frozen.nSessions).toBe(1);
+    expect(frozen.failed).toHaveLength(1);
+    await expect(buildSessionSnapshot([bad])).rejects.toThrow(
+      "could be loaded",
+    );
+    await expect(
+      buildSessionSnapshot(
+        Array.from({ length: MAX_SELECTED_SESSIONS + 1 }, () => bad),
+      ),
+    ).rejects.toThrow("at most");
+  } finally {
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

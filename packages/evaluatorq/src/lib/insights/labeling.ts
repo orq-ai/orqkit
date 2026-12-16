@@ -24,7 +24,7 @@ import {
 import { pyFloat } from "../common/reports/number-format.js";
 import { withRetry } from "../common/retry.js";
 import { checkRunActive, withRunLifecycle } from "../common/run-lifecycle.js";
-import { pythonString } from "../common/sanitize.js";
+import { pythonRepr } from "../common/sanitize.js";
 import {
   type TraceDocument,
   toChatMessages,
@@ -51,7 +51,6 @@ import {
 } from "./transcript.js";
 import type { UsageLedger } from "./usage.js";
 export const MATCH_KEY = "__match__";
-const repr = (value: unknown) => pythonString([value]).slice(1, -1);
 const failed = (error: string): LabelAnswer =>
   LabelAnswerSchema.parse({
     value: null,
@@ -72,7 +71,7 @@ export function mapLabelAnswer(
     );
   if (answer.type !== question.kind)
     return failed(
-      `classify answer type ${repr(answer.type)} does not match question kind ${repr(question.kind)}`,
+      `classify answer type ${pythonRepr(answer.type)} does not match question kind ${pythonRepr(question.kind)}`,
     );
   if (question.kind === "noul") {
     if (answer.noul === null)
@@ -92,7 +91,7 @@ export function mapLabelAnswer(
       !Object.hasOwn(question.criteria, answer.choice)
     )
       return failed(
-        `choice answer ${repr(answer.choice)} is missing or not in the question criteria`,
+        `choice answer ${pythonRepr(answer.choice)} is missing or not in the question criteria`,
       );
     return LabelAnswerSchema.parse({
       value: answer.choice,
@@ -150,7 +149,7 @@ export function readLabelAnswers(
           name,
           Object.hasOwn(answers, name)
             ? mapLabelAnswer(question, answers[name] as ClassifyAnswer)
-            : failed(`no answer returned for label ${repr(name)}`),
+            : failed(`no answer returned for label ${pythonRepr(name)}`),
         ],
       ];
     }),

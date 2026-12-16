@@ -10,13 +10,14 @@ import {
   reasoning,
   userText,
 } from "./items.js";
-import { parseSession, type SessionRecord, summarizeSession } from "./jsonl.js";
+import {
+  obj,
+  parseSession,
+  type SessionRecord,
+  summarizeSession,
+} from "./jsonl.js";
 import type { SessionSummary } from "./models.js";
 
-const obj = (value: unknown): SessionRecord =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as SessionRecord)
-    : {};
 const content = (record: SessionRecord): unknown => obj(record.message).content;
 function prompt(record: SessionRecord): string | null {
   if (record.type !== "user" || record.isMeta || record.isCompactSummary)
