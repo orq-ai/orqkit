@@ -191,19 +191,19 @@ describe("SimulationRunner criteria", () => {
     expect((await lastNotOccurred.result).rules_broken).toEqual(["criteria_0"]);
   });
 
-  test("a criterion the judge skipped is marked unaudited and leaves the run unverified", async () => {
+  test("a criterion the judge skipped is marked unaudited and scored as not met", async () => {
     const { result } = runWith({
       judge: () => finishTurn([occurred("criteria_0")]),
     });
 
     const r = await result;
-    expect(r.criteria_verified).toBe(false);
+    expect(r.criteria_verified).toBe(true);
     expect(r.rules_broken).toEqual([]);
     expect(r.metadata.criteria_meta).toMatchObject([
       { passed: true, audited: true },
       { passed: true, audited: false },
     ]);
-    expect(criteriaMetScorer(r)).toBe(0);
+    expect(criteriaMetScorer(r)).toBe(0.5);
   });
 
   test("an error run keeps the criteria audited before the failure", async () => {

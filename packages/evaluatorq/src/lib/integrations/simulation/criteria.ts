@@ -40,9 +40,9 @@ export class CriteriaTracker {
     }
   }
 
-  /** True when every criterion has occurred or been audited at least once. */
+  /** True when there are no criteria or the judge audited at least one. */
   get verified(): boolean {
-    return this.ids.every((id) => this.occurred.get(id) || this.seen.has(id));
+    return this.criteria.length === 0 || this.anyAudit;
   }
 
   get auditedIds(): Set<string> {

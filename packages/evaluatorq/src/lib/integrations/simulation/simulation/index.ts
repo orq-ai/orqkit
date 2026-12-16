@@ -40,6 +40,7 @@ import type {
   SimulationResult,
   TargetCallback,
 } from "../types.js";
+import { addUsage } from "../utils/usage.js";
 
 // ---------------------------------------------------------------------------
 // simulate
@@ -274,18 +275,20 @@ async function _simulateCore(
   });
 
   // Record aggregate token usage on the pipeline span
-  const totalUsage = results.reduce(
-    (acc, r) => ({
-      prompt: acc.prompt + (r.token_usage?.prompt_tokens ?? 0),
-      completion: acc.completion + (r.token_usage?.completion_tokens ?? 0),
-      total: acc.total + (r.token_usage?.total_tokens ?? 0),
-    }),
-    { prompt: 0, completion: 0, total: 0 },
-  );
+  const totalUsage = {
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    total_tokens: 0,
+  };
+  for (const r of results) {
+    if (r.token_usage) {
+      addUsage(totalUsage, r.token_usage);
+    }
+  }
   recordTokenUsage(pipelineSpan, {
-    promptTokens: totalUsage.prompt,
-    completionTokens: totalUsage.completion,
-    totalTokens: totalUsage.total,
+    promptTokens: totalUsage.prompt_tokens,
+    completionTokens: totalUsage.completion_tokens,
+    totalTokens: totalUsage.total_tokens,
   });
 
   setSpanAttrs(pipelineSpan, {

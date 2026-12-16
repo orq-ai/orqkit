@@ -10,7 +10,7 @@ import type {
   SimulationResult,
 } from "../types.js";
 import { generateDatapoint } from "../utils/prompt-builders.js";
-import { addUsage } from "..//utils/usage.js";
+import { addUsage } from "../utils/usage.js";
 import {
   errorResult,
   type SimulationRunner,

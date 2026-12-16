@@ -15,7 +15,7 @@ import {
   buildPersonaSystemPrompt,
   buildScenarioUserContext,
 } from "../utils/prompt-builders.js";
-import { addUsage } from "..//utils/usage.js";
+import { addUsage } from "../utils/usage.js";
 import { SimulationGenerationError } from "./structured-call.js";
 
 // Temperature setting for message generation

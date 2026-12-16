@@ -12,7 +12,7 @@ import { resolveLLMMaxTokens, resolveSimulationModel } from "../defaults.js";
 import { withTracedLLMCall } from "../tracing.js";
 import type { ChatMessage, TokenUsage } from "../types.js";
 import { sendStrictThenLoose } from "../utils/strict-schema.js";
-import { addUsage } from "..//utils/usage.js";
+import { addUsage } from "../utils/usage.js";
 
 // Retry configuration
 const MAX_RETRY_ATTEMPTS = 5;
@@ -170,7 +170,7 @@ export abstract class BaseAgent {
   constructor(config?: AgentConfig) {
     this.model = config?.model ?? resolveSimulationModel();
 
-    this.client = config?.client ?? createRouterClient(config?.apiKey);
+    this.client = config?.client ?? createRouterClient(config?.apiKey, 0);
     this.clientOwned = !config?.client;
 
     this.usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };

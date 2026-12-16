@@ -19,7 +19,7 @@ import {
 } from "./runner/run-input.js";
 import { SimulationRunner } from "./runner/simulation.js";
 import { PersonaSchema, ScenarioSchema } from "./schemas.js";
-import type { Datapoint, Persona, Scenario, TargetCallback } from "./types.js";
+import type { Datapoint, TargetCallback } from "./types.js";
 
 /**
  * Options for creating a simulation job.
@@ -148,16 +148,14 @@ function extractSingleInput(inputs: DataPoint["inputs"]): SimulationInput {
 
   if (inputs.datapoint) {
     const datapoint = parseJsonOrValue(inputs.datapoint);
-    validateDatapoint(datapoint, "datapoint");
-    return { datapoint: datapoint as Datapoint };
+    return { datapoint: validateDatapoint(datapoint, "datapoint") };
   }
 
   if (inputs.datapoints) {
     const datapoint = parseJsonOrValue(
       requireSingle(parseJsonOrValue(inputs.datapoints), "datapoints"),
     );
-    validateDatapoint(datapoint, "datapoints[]");
-    return { datapoint: datapoint as Datapoint };
+    return { datapoint: validateDatapoint(datapoint, "datapoints[]") };
   }
 
   if (inputs.persona && inputs.scenario) {
@@ -206,11 +204,9 @@ function singlePair(
 ): SimulationInput {
   validateShape(persona, personaLabel, ["name"]);
   validateShape(scenario, scenarioLabel, ["name", "goal"]);
-  PersonaSchema.parse(persona);
-  ScenarioSchema.parse(scenario);
   return {
-    persona: persona as Persona,
-    scenario: scenario as Scenario,
+    persona: PersonaSchema.parse(persona),
+    scenario: ScenarioSchema.parse(scenario),
     firstMessage,
   };
 }
@@ -227,13 +223,16 @@ function requireSingle(value: unknown, label: string): unknown {
   return value[0];
 }
 
-function validateDatapoint(value: unknown, label: string): void {
+function validateDatapoint(value: unknown, label: string): Datapoint {
   validateShape(value, label, ["persona", "scenario", "first_message"]);
   const { persona, scenario } = value as Datapoint;
   validateShape(persona, `${label}.persona`, ["name"]);
   validateShape(scenario, `${label}.scenario`, ["name", "goal"]);
-  PersonaSchema.parse(persona);
-  ScenarioSchema.parse(scenario);
+  return {
+    ...(value as Datapoint),
+    persona: PersonaSchema.parse(persona),
+    scenario: ScenarioSchema.parse(scenario),
+  };
 }
 
 /** Lightweight runtime check that an object has the expected keys. */

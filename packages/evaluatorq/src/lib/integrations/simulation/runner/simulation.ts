@@ -36,7 +36,7 @@ import type {
   TurnMetrics,
 } from "../types.js";
 import { buildDatapointSystemPrompt } from "../utils/prompt-builders.js";
-import { addUsage } from "..//utils/usage.js";
+import { addUsage } from "../utils/usage.js";
 
 // ---------------------------------------------------------------------------
 // Protocols / interfaces

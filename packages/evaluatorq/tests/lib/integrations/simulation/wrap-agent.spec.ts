@@ -60,6 +60,28 @@ describe("wrapSimulationAgent", () => {
     expect(requests.firstMessage).toHaveLength(0);
   });
 
+  test("applies schema defaults to a minimal persona", async () => {
+    const { client } = makeFakeClient();
+    const job = wrapSimulationAgent({
+      targetCallback: callback,
+      client,
+      maxTurns: 1,
+    });
+
+    const out = await job(
+      {
+        inputs: {
+          persona: { name: "A" },
+          scenario: { name: "S", goal: "g" },
+          first_message: "hello",
+        },
+      } as unknown as DataPoint,
+      0,
+    );
+
+    expect(out.error).toBeUndefined();
+  });
+
   test("generates a first message when the given one is blank", async () => {
     const { client, requests } = makeFakeClient();
     const job = wrapSimulationAgent({
