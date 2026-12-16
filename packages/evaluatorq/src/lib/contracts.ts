@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { getField } from "./common/fields.js";
 import { UNKNOWN_ARGUMENTS, wireArguments } from "./common/messages.js";
@@ -160,8 +160,8 @@ export const LLMCallConfigSchema = z.object({
   temperature: z.number().min(0).max(2).nullable().default(null),
   maxTokens: z.number().int().positive().default(DEFAULT_TARGET_MAX_TOKENS),
   timeoutMs: z.number().int().positive().default(90_000),
-  extraKwargs: z.record(z.unknown()).default(() => ({})),
-  extraBody: z.record(z.unknown()).default(() => ({})),
+  extraKwargs: z.record(z.string(), z.unknown()).default(() => ({})),
+  extraBody: z.record(z.string(), z.unknown()).default(() => ({})),
   reasoningEffort: z.string().nullable().default(null),
   client: z.unknown().optional(),
   retryCount: z.number().int().nonnegative().default(1),
@@ -718,7 +718,7 @@ const verdictValue = z.union([z.boolean(), z.number(), z.string()]);
 export const JuryRepetitionSchema = z.object({
   value: verdictValue.nullable().default(null),
   explanation: z.string().nullable().default(null),
-  rawOutput: z.record(z.unknown()).nullable().default(null),
+  rawOutput: z.record(z.string(), z.unknown()).nullable().default(null),
 });
 
 export type JuryRepetition = z.infer<typeof JuryRepetitionSchema>;
