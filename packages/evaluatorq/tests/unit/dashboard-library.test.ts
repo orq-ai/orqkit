@@ -81,6 +81,19 @@ describe("reportId", () => {
     expect(fromAbsolute).not.toContain("+");
     expect(fromAbsolute).not.toBe(await reportId(join(dir, "other.json")));
   });
+
+  it("keeps the id of a deleted report under a symlinked directory", async () => {
+    const dir = await tempDir("dash-id-gone-");
+    const real = join(dir, "real");
+    await mkdir(real);
+    await writeFile(join(real, "x.json"), "{}", "utf8");
+    const linked = join(dir, "linked");
+    await symlink(real, linked);
+    const live = await reportId(join(linked, "x.json"));
+    await rm(join(real, "x.json"));
+    expect(await reportId(join(linked, "x.json"))).toBe(live);
+    expect(await reportId(join(real, "x.json"))).toBe(live);
+  });
 });
 
 describe("manifestCardId", () => {
@@ -387,5 +400,16 @@ describe("pairwise headline", () => {
       ],
     });
     expect(card?.headline).toBe("7 comparisons · A leads 75% · too close");
+  });
+
+  it("rounds exact half shares to even like Python", async () => {
+    const dir = await tempDir("dash-pw-4-");
+    const wins = (w: string, n: number) =>
+      Array.from({ length: n }, () => ({ comparison: { winner: w } }));
+    const card = await pairwiseCard(dir, {
+      judging: "pairwise",
+      entries: [...wins("A", 5), ...wins("B", 3)],
+    });
+    expect(card?.headline).toBe("8 comparisons · A leads 62% · too close");
   });
 });

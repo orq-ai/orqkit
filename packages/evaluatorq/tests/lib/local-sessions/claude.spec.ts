@@ -109,3 +109,16 @@ test("Claude reader follows the active prompt branch and retains tool failures",
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("desktop session paths need a .claude projects folder inside the root", () => {
+  const root = join(tmpdir(), "local-agent-mode-sessions");
+  expect(
+    isClaudeSessionPath(
+      join(root, "x", ".claude", "projects", "p", "s.jsonl"),
+      root,
+    ),
+  ).toBe(true);
+  expect(
+    isClaudeSessionPath(join(root, "x", "projects", "p", "s.jsonl"), root),
+  ).toBe(false);
+});

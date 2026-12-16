@@ -9,21 +9,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   unlinkSync,
 } from "node:fs";
 import { constants as osConstants, tmpdir } from "node:os";
-import {
-  basename,
-  delimiter,
-  dirname,
-  extname,
-  join,
-  resolve,
-  win32,
-} from "node:path";
+import { basename, delimiter, extname, join, resolve, win32 } from "node:path";
 
 import { z } from "zod/v4";
 
@@ -31,8 +22,15 @@ import {
   isRelativeTo,
   killTree,
   registerProcessCleanup,
+  resolveLoose,
 } from "../common/process.js";
-import { delimit, pythonString, pythonStrip } from "../common/sanitize.js";
+import { isRecord } from "../common/records.js";
+import {
+  delimit,
+  pyRepr,
+  pythonString,
+  pythonStrip,
+} from "../common/sanitize.js";
 import { NonRetryableTargetError } from "../common/target-call.js";
 import {
   recordTokenUsage,
@@ -67,7 +65,6 @@ import {
   forwardedEnvNames,
   hostIds,
   isolationBreakingFlags,
-  pyRepr,
   RESERVED_ENV,
   register,
   releaseContainers,
@@ -428,8 +425,6 @@ function toolCall(args: {
   });
 }
 
-const isRecord = (value: unknown): value is Event =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const record = (value: unknown): Event => (isRecord(value) ? value : {});
 const get = (value: unknown, key: string, fallback?: unknown): unknown =>
   isRecord(value) && key in value ? value[key] : fallback;
@@ -837,7 +832,7 @@ export function which(
   const usable = (file: string) => {
     try {
       accessSync(file, windows ? constants.F_OK : constants.X_OK);
-      return !lstatSync(file).isDirectory() || false;
+      return !lstatSync(file).isDirectory();
     } catch {
       return false;
     }
@@ -888,15 +883,6 @@ function abortError(signal: AbortSignal): unknown {
       name: "AbortError",
     })
   );
-}
-
-function resolveLoose(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    const parent = dirname(path);
-    return parent === path ? path : join(resolveLoose(parent), basename(path));
-  }
 }
 
 function pathExists(path: string): boolean {

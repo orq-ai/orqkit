@@ -63,11 +63,6 @@ test("agent-sessions passes its filters through and prints JSON", () => {
 
 test.each([
   [["agent-sessions", "--from", "2026-13-01"], "invalid session date"],
-  [["insights", "--source", "codex"], "session filters require --sessions"],
-  [
-    ["insights", "--query", "a", "--from-finder", "f.json"],
-    "mutually exclusive",
-  ],
 ])("usage errors exit 2: %p", (args, message) => {
   const run = orq(...args);
   expect(run.status).toBe(2);

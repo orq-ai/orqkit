@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { adamBiasCorrections } from "./common/adam-bias.js";
 import { pythonFloatSum } from "./formats/shared.js";

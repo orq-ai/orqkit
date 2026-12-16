@@ -126,3 +126,31 @@ test("Codex reader removes injected context and retains conversation and tool fa
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("Codex title index is reread when the index file changes", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-titles-")),
+    previous = process.env.CODEX_HOME;
+  try {
+    process.env.CODEX_HOME = dir;
+    const index = join(dir, "session_index.jsonl"),
+      path = join(dir, "rollout-titles.jsonl");
+    await writeFile(
+      path,
+      `${JSON.stringify({ type: "session_meta", payload: { id: "t1", timestamp: "2026-11-10T10:00:00Z" } })}\n`,
+    );
+    await writeFile(
+      index,
+      `${JSON.stringify({ id: "other", thread_name: "Other" })}\n${JSON.stringify({ id: "t1", thread_name: "First" })}\n`,
+    );
+    expect((await summarizeCodex(path))?.title).toBe("First");
+    await writeFile(
+      index,
+      `${JSON.stringify({ id: "t1", thread_name: "Renamed title" })}\n`,
+    );
+    expect((await summarizeCodex(path))?.title).toBe("Renamed title");
+  } finally {
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

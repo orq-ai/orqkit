@@ -1,5 +1,5 @@
 import type { Span } from "@opentelemetry/api";
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import {
   agreementRate,
@@ -57,7 +57,7 @@ export const RepetitionObservationSchema = z.object({
   repetition: z.number().int().nonnegative(),
   verdict: pairwiseVerdict.nullable().default(null),
   explanation: z.string().nullable().default(null),
-  rawOutput: z.record(z.unknown()).nullable().default(null),
+  rawOutput: z.record(z.string(), z.unknown()).nullable().default(null),
 });
 
 export type RepetitionObservation = z.infer<typeof RepetitionObservationSchema>;
@@ -103,9 +103,11 @@ export type JudgeStats = z.infer<typeof JudgeStatsSchema>;
 export const BTSigmaAggregationSchema = z.object({
   pABeatsB: z.number(),
   skillGap: z.number(),
-  judgeSigmas: z.record(z.number()).default(() => ({})),
-  repetitionConsistency: z.record(z.number()).default(() => ({})),
-  repetitionConsistencyRaw: z.record(z.number()).default(() => ({})),
+  judgeSigmas: z.record(z.string(), z.number()).default(() => ({})),
+  repetitionConsistency: z.record(z.string(), z.number()).default(() => ({})),
+  repetitionConsistencyRaw: z
+    .record(z.string(), z.number())
+    .default(() => ({})),
   winners: z.array(z.string()).default(() => []),
   aWinRate: rate,
   bWinRate: rate,

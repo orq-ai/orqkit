@@ -14,13 +14,14 @@ import {
   userText,
 } from "./items.js";
 import {
+  obj,
   parseSession,
   readRecords,
   type SessionRecord,
   summarizeSession,
 } from "./jsonl.js";
 import type { SessionSummary } from "./models.js";
-import { codexHome } from "./roots.js";
+import { codexHome, inside } from "./roots.js";
 
 const injected = [
   "<environment_context>",
@@ -32,12 +33,7 @@ const injected = [
   "# Context from my IDE",
   "<user_instructions>",
 ];
-const payload = (record: SessionRecord): SessionRecord =>
-  record.payload &&
-  typeof record.payload === "object" &&
-  !Array.isArray(record.payload)
-    ? (record.payload as SessionRecord)
-    : {};
+const payload = (record: SessionRecord): SessionRecord => obj(record.payload);
 const isInjected = (text: string) =>
   injected.some((prefix) => text.trimStart().startsWith(prefix));
 export function codexCallFailed(text: string): boolean {
@@ -51,22 +47,27 @@ export function isCodexSessionPath(path: string, root: string): boolean {
   if (!name.startsWith("rollout-") || !name.endsWith(".jsonl")) return false;
   const parent = relative(root, dirname(path));
   if (!parent) return true;
-  return (
-    !parent.startsWith(`..${sep}`) &&
-    parent !== ".." &&
-    parent.split(sep).length === 3
-  );
+  return inside(dirname(path), root) && parent.split(sep).length === 3;
+}
+const titleCache = new Map<string, Map<string, string>>();
+async function titles(): Promise<Map<string, string>> {
+  const path = join(codexHome(), "session_index.jsonl");
+  const info = await stat(path);
+  const key = `${path}\0${info.mtimeMs}\0${info.size}`;
+  const hit = titleCache.get(key);
+  if (hit) return hit;
+  const { records } = await readRecords(path);
+  const map = new Map<string, string>();
+  for (const record of records)
+    if (typeof record.id === "string" && typeof record.thread_name === "string")
+      map.set(record.id, record.thread_name);
+  titleCache.clear();
+  titleCache.set(key, map);
+  return map;
 }
 async function titleFor(id: string): Promise<string> {
   try {
-    const path = join(codexHome(), "session_index.jsonl");
-    await stat(path);
-    const { records } = await readRecords(path);
-    let title = "";
-    for (const record of records)
-      if (record.id === id && typeof record.thread_name === "string")
-        title = record.thread_name;
-    return title;
+    return (await titles()).get(id) ?? "";
   } catch {
     return "";
   }

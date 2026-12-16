@@ -14,7 +14,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
@@ -32,11 +34,9 @@ import {
   isolationBreakingFlags,
   LIVE_CONTAINERS,
   pidAlive,
-  pyRepr,
   rawEnvironmentFlags,
   register,
   releaseContainers,
-  removeAll,
   removeContainers,
   removeContainersAsync,
   shellJoin,
@@ -51,7 +51,9 @@ import {
   makeSignalHandler,
   processHooks,
   registerProcessCleanup,
+  runExitCleanups,
 } from "../../../src/lib/common/process.js";
+import { pyRepr } from "../../../src/lib/common/sanitize.js";
 import { installFake, tsOptions, tsWording } from "./fakes.js";
 import goldens from "./fixtures/coding-agent-python-goldens.json" with {
   type: "json",
@@ -68,7 +70,6 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "evq-container-"));
   warn = spyOn(console, "warn").mockImplementation(() => {});
   error = spyOn(console, "error").mockImplementation(() => {});
-  containerRuntime.installExitHooks = () => {};
   processHooks.install = () => {};
   containerRuntime.startHeartbeat = () => {};
 });
@@ -216,7 +217,20 @@ test("options accept camelCase and are frozen", () => {
   expect(Object.isFrozen(opts.runArgs)).toBe(true);
 });
 
+test("unsafeMounts follows symlinks on both sides", () => {
+  const root = join(dir, "root");
+  mkdirSync(root);
+  symlinkSync(tmpdir(), join(root, "escape"));
+  expect(unsafeMounts(["-v", `${root}/escape:/x`], root)).toEqual([
+    `${root}/escape`,
+  ]);
+  expect(unsafeMounts(["-v", `${realpathSync(root)}/in:/x`], root)).toEqual([]);
+});
+
 test("pyRepr and shellJoin", () => {
+  expect(shellJoin(["a b", "c\\", 'd"e', "f g\\"], "win32")).toBe(
+    String.raw`"a b" c\ d\"e "f g\\"`,
+  );
   expect(pyRepr("a'b")).toBe(`"a'b"`);
   expect(pyRepr("a\nb")).toBe("'a\\nb'");
   expect(shellJoin(["docker", "rm", "-f", "a b", "", "it's"])).toBe(
@@ -261,7 +275,7 @@ test("removeContainersAsync matches the sync rules", async () => {
   expect(await removeContainersAsync(failing, null, ["a"])).toEqual(["a"]);
 });
 
-test("register, unregister and removeAll group by binary and context", () => {
+test("register, unregister and runExitCleanups group by binary and context", () => {
   const removed: [string, string | null, string[]][] = [];
   containerRuntime.removeContainers = (binary, context, names) => {
     removed.push([binary, context, [...names]]);
@@ -271,7 +285,7 @@ test("register, unregister and removeAll group by binary and context", () => {
   register("b", { binary: "docker", context: null, beat: "x" });
   register("c", { binary: "podman", context: null, beat: "x" });
   expect(unregister("missing")).toBeNull();
-  removeAll("atexit");
+  runExitCleanups("atexit");
   expect(removed).toEqual([
     ["docker", null, ["a", "b"]],
     ["podman", null, ["c"]],
@@ -279,7 +293,7 @@ test("register, unregister and removeAll group by binary and context", () => {
   expect(LIVE_CONTAINERS.size).toBe(0);
 });
 
-test("removeAll stops at the cleanup deadline", () => {
+test("runExitCleanups stops at the cleanup deadline", () => {
   let now = 0;
   containerRuntime.monotonic = () => now;
   containerRuntime.removeContainers = () => {
@@ -288,7 +302,7 @@ test("removeAll stops at the cleanup deadline", () => {
   };
   register("a", { binary: "docker", context: null, beat: "x" });
   register("b", { binary: "podman", context: null, beat: "x" });
-  removeAll("SIGTERM", { maxCleanupS: 5 });
+  runExitCleanups("SIGTERM", { maxCleanupS: 5 });
   expect(
     warn.mock.calls.some((call) =>
       String(call[0]).includes("deadline reached"),
@@ -331,8 +345,8 @@ test("process cleanup is removable and one failure does not skip other owners", 
     return [];
   };
   register("fixture", { binary: "docker", context: null, beat: "unused" });
-  removeAll("fixture");
-  removeAll("fixture");
+  runExitCleanups("fixture");
+  runExitCleanups("fixture");
   expect(seen).toEqual(["process", "container"]);
   expect(warn).toHaveBeenCalledWith(
     "Process cleanup failed: Error: fixture cleanup failure",

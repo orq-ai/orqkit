@@ -52,6 +52,10 @@ const REQUEST = {
   parallelism: 100,
 };
 
+// Insights is not ported in this stack (RES-599), so drop its nav link from the Python golden.
+const withoutInsightsNav = (html: string) =>
+  html.replace(/<a class="nav-item[^"]*" href="\/insights">.*?<\/a>/g, "");
+
 const normalize = (html: string) =>
   html
     .replace(/name="csrf" value="[^"]*"/g, 'name="csrf" value=""')
@@ -84,5 +88,5 @@ for (const [i, c] of cases.entries())
         explorerHtml: (c.kw.explorer_html as string | undefined) ?? "",
       },
     );
-    expect(normalize(html)).toBe(normalize(c.html));
+    expect(normalize(html)).toBe(normalize(withoutInsightsNav(c.html)));
   });

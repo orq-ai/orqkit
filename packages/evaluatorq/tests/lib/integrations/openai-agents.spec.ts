@@ -285,6 +285,16 @@ test("reads agent context and leaves supplied runner resources caller-owned", as
   expect(closed).toBe(false);
 });
 
+test("records dynamic instructions as a placeholder prompt", async () => {
+  const target = new OpenAIAgentTarget(
+    { name: "Dyn", instructions: () => "computed" } as never,
+    { runner: { run: async () => completed() } },
+  );
+  expect((await target.getAgentContext()).systemPrompt).toBe(
+    "<dynamic instructions>",
+  );
+});
+
 test.each(["session", "conversationId", "previousResponseId"])(
   "rejects shared %s state",
   (key) => {

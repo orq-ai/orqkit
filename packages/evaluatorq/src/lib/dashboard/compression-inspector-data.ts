@@ -131,7 +131,7 @@ const formGet = (form: FormInput, name: string): unknown =>
     ? ((form as { get(name: string): unknown }).get(name) ?? null)
     : ((form as Record<string, unknown>)[name] ?? null);
 
-const thousands = (n: number) => n.toLocaleString("en-US");
+export const grouped = (value: number) => value.toLocaleString("en-US");
 
 function whole(
   form: FormInput,
@@ -150,7 +150,7 @@ function whole(
     )
       return value;
   }
-  let allowed = `${thousands(minimum)} to ${thousands(MAX_KNOB_CHARS)}`;
+  let allowed = `${grouped(minimum)} to ${grouped(MAX_KNOB_CHARS)}`;
   if (options.keepWhole) allowed = `-1 (whole) or ${allowed}`;
   throw new KnobError(`${label}: enter a whole number, ${allowed}.`);
 }
@@ -468,14 +468,14 @@ async function originalText(
     }
     if (total > data.length)
       notes.push(
-        `Showing the first ${thousands(data.length)} of ${thousands(total)} bytes of the source file.`,
+        `Showing the first ${grouped(data.length)} of ${grouped(total)} bytes of the source file.`,
       );
     text = new TextDecoder("utf-8").decode(data);
   }
   const [shown, omitted] = capText(scrubKnownSecrets(text), ORIGINAL_CHARS);
   if (omitted)
     notes.push(
-      `Cut to ${thousands(ORIGINAL_CHARS)} characters; ${thousands(omitted)} characters are left out.`,
+      `Cut to ${grouped(ORIGINAL_CHARS)} characters; ${grouped(omitted)} characters are left out.`,
     );
   return [String(shown), notes.join(" ")];
 }
@@ -536,6 +536,7 @@ export async function fetchOrqDocument(
   } finally {
     try {
       source?.close();
+      await (client as { close?: () => unknown }).close?.();
     } catch (error) {
       console.warn(
         `Compression inspector source cleanup failed (${(error as Error)?.name ?? "Error"})`,
