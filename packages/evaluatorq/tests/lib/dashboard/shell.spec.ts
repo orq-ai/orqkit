@@ -22,14 +22,6 @@ afterAll(() => {
   else process.env.EVALUATORQ_DASHBOARD_SETTINGS = saved;
 });
 
-// Insights is not ported in this stack (RES-599): drop its nav link from the Python golden.
-function withoutInsightsNav(html: string): string {
-  return html.replace(
-    /<a class="nav-item[^"]*" href="\/insights">.*?<\/a>/,
-    "",
-  );
-}
-
 it("serves the checked dashboard stylesheet", () => {
   expect(createHash("sha256").update(dashboardCss()).digest("hex")).toBe(
     golden.css_sha,
