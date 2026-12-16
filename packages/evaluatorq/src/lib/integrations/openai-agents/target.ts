@@ -363,6 +363,8 @@ function responseFromResult(
   });
 }
 
+const DYNAMIC_INSTRUCTIONS = "<dynamic instructions>";
+
 export class OpenAIAgentTarget extends AgentTarget {
   private runner?: Promise<object>;
   private provider?: object;
@@ -514,7 +516,12 @@ export class OpenAIAgentTarget extends AgentTarget {
       key: typeof name === "string" && name ? name : "openai_agent",
       displayName: typeof name === "string" ? name : null,
       description: "OpenAI Agents SDK target",
-      systemPrompt: typeof instructions === "string" ? instructions : "",
+      systemPrompt:
+        typeof instructions === "string"
+          ? instructions
+          : typeof instructions === "function"
+            ? DYNAMIC_INSTRUCTIONS
+            : "",
       model:
         typeof model === "string"
           ? model
