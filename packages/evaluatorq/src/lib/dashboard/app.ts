@@ -22,7 +22,7 @@ import { authStatus } from "./auth.js";
 import { compressionInspectorRoutes } from "./compression-inspector.js";
 import { applyOrAll, FILTERS, parseSelections } from "./filters.js";
 import { pyInt } from "./format.js";
-import { htmlResponse as html } from "./http.js";
+import { htmlResponse as html, textResponse as text } from "./http.js";
 import { type InsightsRouteDeps, insightsRoutes } from "./insights-routes.js";
 import { landing, redteamOverview, runRows, simOverview } from "./metrics.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
@@ -72,14 +72,6 @@ import {
   searchResults,
   simOverviewBody,
 } from "./view.js";
-
-export { defaultRoots };
-
-const text = (body: string, status: number) =>
-  new Response(body, {
-    status,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
 
 const attachment = (body: string, type: string, filename: string) =>
   new Response(body, {

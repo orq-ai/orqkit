@@ -4,7 +4,7 @@ import { esc, kpiCards, pct } from "../common/reports/html-helpers.js";
 import { pyFixed, pyPercent } from "../common/reports/number-format.js";
 import { fleissKappa, kappaLabel, verdict } from "../pairwise-reports/stats.js";
 import type { PairwiseRun } from "../pairwise-run.js";
-import { errorPage } from "./compare-page.js";
+import { comparePage, loadComparePair } from "./compare-page.js";
 import { minuteStamp } from "./format.js";
 import { htmlResponse } from "./http.js";
 import {
@@ -190,39 +190,16 @@ export async function comparePairwiseRoute(
   query: URLSearchParams,
   roots: readonly string[],
 ): Promise<Response> {
-  const ridA = query.get("a") || "";
-  const ridB = query.get("b") || "";
-  if (!ridA || !ridB)
-    return errorPage("Pick two runs to compare.", 400, "pairwise");
-  if (ridA === ridB)
-    return errorPage("Pick two different runs to compare.", 400, "pairwise");
-  const [statusA, runA] = await loadTypedReport<PairwiseRun>(
-    ridA,
+  const pair = await loadComparePair<PairwiseRun>(
+    query,
     roots,
     "pairwise",
-  );
-  const [statusB, runB] = await loadTypedReport<PairwiseRun>(
-    ridB,
-    roots,
     "pairwise",
   );
-  if (statusA === "error" || statusB === "error")
-    return errorPage(
-      `Run ${statusA === "error" ? "A" : "B"} could not be loaded (the report may be corrupt).`,
-      422,
-      "pairwise",
-    );
-  if (runA === null || runB === null)
-    return errorPage(
-      `Run ${runA === null ? "A" : "B"} was not found or is not a pairwise run.`,
-      404,
-      "pairwise",
-    );
-  const body = renderPairwiseComparePage(ridA, ridB, runA, runB);
-  return htmlResponse(
-    await page("Compare", body, {
-      activeSurface: "pairwise",
-      backHtml: reportBackLink("pairwise"),
-    }),
+  if (pair instanceof Response) return pair;
+  const { ridA, ridB, runA, runB } = pair;
+  return comparePage(
+    renderPairwiseComparePage(ridA, ridB, runA, runB),
+    "pairwise",
   );
 }

@@ -14,6 +14,7 @@ import {
 import { MissingLLMCredentialsError } from "../common/llm-client.js";
 import { type ModelKind, modelsByProvider } from "../common/model-catalogue.js";
 import { listOrqProfiles, type OrqProfile } from "../common/orq-client.js";
+import { camelToSnake } from "../common/python-json.js";
 import {
   AUTH_SETTINGS_FIELDS,
   credentialFingerprint,
@@ -88,13 +89,10 @@ const AUTH_INPUTS = [
   "orq_stored_key_host",
 ];
 
-const snake = (key: string): string =>
-  key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-
 export function settingsValues(settings: DashboardSettings): Row {
   return Object.fromEntries(
     Object.entries(settings.toJSON()).map(([key, value]) => [
-      snake(key),
+      camelToSnake(key),
       value,
     ]),
   );
@@ -277,7 +275,7 @@ function validationErrors(error: unknown): Record<string, string> | null {
   const errors: Record<string, string> = {};
   for (const issue of error.issues) {
     const head = issue.path[0];
-    errors[head === undefined ? "form" : snake(String(head))] =
+    errors[head === undefined ? "form" : camelToSnake(String(head))] =
       issue.message || "Invalid value";
   }
   return errors;

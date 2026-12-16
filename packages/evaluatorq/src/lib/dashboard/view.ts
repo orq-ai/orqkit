@@ -1101,13 +1101,8 @@ function richPick(
   );
 }
 
-export interface OAuthSessionView {
-  server: string;
-  host: string;
-  user: string | null;
-  workspace: string | null;
-  status: string;
-}
+import type { OAuthSession } from "../common/cli-oauth.js";
+export type OAuthSessionView = Omit<OAuthSession, "active">;
 
 export function oauthSessionField(
   value: string,

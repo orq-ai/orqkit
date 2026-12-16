@@ -53,7 +53,7 @@ import {
   type DashboardAuth,
   resolveDashboardAuth,
 } from "../auth.js";
-import { htmlResponse as html } from "../http.js";
+import { htmlResponse as html, textResponse as text } from "../http.js";
 import {
   FINDER_EXPORT_REFERENCE_DIR,
   readPrivateFinderReference,
@@ -717,12 +717,6 @@ export class FinderState {
     return store;
   }
 }
-
-const text = (content: string, status: number) =>
-  new Response(content, {
-    status,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
 
 const pyInt = (raw: string): number => {
   const trimmed = raw.trim();

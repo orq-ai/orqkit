@@ -187,7 +187,6 @@ export async function serve(
   stop: () => void;
 }> {
   const d = { ...defaultDeps, ...deps };
-  loadLocalEnv();
   const nonce = openBrowser ? randomBytes(24).toString("base64url") : null;
   const controller = new AbortController();
   const server = await (deps.start ?? serveDashboard)({

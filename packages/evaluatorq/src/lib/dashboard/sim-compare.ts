@@ -18,7 +18,7 @@ import { codepointCompare } from "../common/sanitize.js";
 import type { ReportResult } from "../integrations/simulation/reports/helpers.js";
 import { simulationIndividualEntries } from "../integrations/simulation/reports/sections.js";
 import type { SimulationRun } from "../integrations/simulation/run-store.js";
-import { errorPage } from "./compare-page.js";
+import { comparePage, loadComparePair } from "./compare-page.js";
 import { minuteStamp, pyInt, signed } from "./format.js";
 import { htmlResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
@@ -508,40 +508,15 @@ export async function compareSimRoute(
   query: URLSearchParams,
   roots: readonly string[],
 ): Promise<Response> {
-  const ridA = query.get("a") || "";
-  const ridB = query.get("b") || "";
-  if (!ridA || !ridB) return errorPage("Pick two runs to compare.", 400, "sim");
-  if (ridA === ridB)
-    return errorPage("Pick two different runs to compare.", 400, "sim");
-  const [statusA, runA] = await loadTypedReport<SimulationRun>(
-    ridA,
+  const pair = await loadComparePair<SimulationRun>(
+    query,
     roots,
     "sim",
+    "simulation",
   );
-  const [statusB, runB] = await loadTypedReport<SimulationRun>(
-    ridB,
-    roots,
-    "sim",
-  );
-  if (statusA === "error" || statusB === "error")
-    return errorPage(
-      `Run ${statusA === "error" ? "A" : "B"} could not be loaded (the report may be corrupt).`,
-      422,
-      "sim",
-    );
-  if (runA === null || runB === null)
-    return errorPage(
-      `Run ${runA === null ? "A" : "B"} was not found or is not a simulation run.`,
-      404,
-      "sim",
-    );
-  const body = await renderComparePage(ridA, ridB, runA, runB);
-  return htmlResponse(
-    await page("Compare", body, {
-      activeSurface: "sim",
-      backHtml: reportBackLink("sim"),
-    }),
-  );
+  if (pair instanceof Response) return pair;
+  const { ridA, ridB, runA, runB } = pair;
+  return comparePage(await renderComparePage(ridA, ridB, runA, runB), "sim");
 }
 
 export async function compareSimTranscriptRoute(

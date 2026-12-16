@@ -11,7 +11,7 @@ import { comparisonFlags } from "../pairwise-reports/stats.js";
 import type { PairwiseEntry, PairwiseRun } from "../pairwise-run.js";
 import { applyOrAll, parseSelections } from "./filters.js";
 import { pyInt } from "./format.js";
-import { htmlResponse } from "./http.js";
+import { htmlResponse, textResponse } from "./http.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
 import { pwSideColour, pwSideLabel } from "./pairwise-palette.js";
 import { panel, shortModel } from "./report-kit.js";
@@ -340,11 +340,7 @@ export function renderPairwiseComparisonDetail(
   return `${panes}<ul class="pw-votes">${votes}</ul>`;
 }
 
-const notFound = () =>
-  new Response("404 Not Found", {
-    status: 404,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
+const notFound = () => textResponse("404 Not Found", 404);
 
 export async function pairwiseRowListRoute(
   rid: string,

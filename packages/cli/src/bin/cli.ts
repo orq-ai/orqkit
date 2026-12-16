@@ -144,13 +144,13 @@ program
   .action(runSessions);
 
 // Kept in step with DASHBOARD_HELP so other commands start without loading the dashboard.
-const DASHBOARD_DESCRIPTION = `Launch the dashboard (preview, still in development).
+const DASHBOARD_DESCRIPTION = `Launch the dashboard (preview \u2014 still in development).
 
 With no PATH the red-team (.evaluatorq/runs/), simulation
 (.evaluatorq/sim-runs/) and pairwise (.evaluatorq/pairwise-runs/)
 run stores are scanned.
 
-With one or more directory PATHs those directories are scanned together,
+With one or more directory PATHs those directories are scanned together \u2014
 e.g. sim runs from one repo next to red team runs from another.
 
 With a file PATH the file's parent directory is scanned so the report
