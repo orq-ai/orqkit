@@ -29,8 +29,8 @@ export function parseHostUrl(name: string, value: string): URL {
   return url;
 }
 
-function hostFromOrqBaseUrl(value: string): string {
-  const url = parseHostUrl("ORQ_BASE_URL", value);
+function normalizeHost(name: string, value: string): string {
+  const url = parseHostUrl(name, value);
   const prefix = url.pathname
     .replace(/\/+$/, "")
     .replace(/\/v\d+\/router$/, "");
@@ -40,7 +40,14 @@ function hostFromOrqBaseUrl(value: string): string {
 /** The Orq platform host, from ORQ_BASE_URL or production. */
 export function resolveOrqHost(): string {
   const orqBaseUrl = process.env.ORQ_BASE_URL;
-  return orqBaseUrl ? hostFromOrqBaseUrl(orqBaseUrl) : DEFAULT_ORQ_BASE_URL;
+  return orqBaseUrl
+    ? normalizeHost("ORQ_BASE_URL", orqBaseUrl)
+    : DEFAULT_ORQ_BASE_URL;
+}
+
+/** An explicit `baseUrl` param, normalised like ORQ_BASE_URL, else the resolved host. */
+export function resolveOrqHostParam(baseUrl: string | undefined): string {
+  return baseUrl ? normalizeHost("baseUrl", baseUrl) : resolveOrqHost();
 }
 
 /**
