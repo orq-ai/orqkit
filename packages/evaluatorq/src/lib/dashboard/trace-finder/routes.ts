@@ -1,22 +1,8 @@
 import { randomBytes } from "node:crypto";
-import {
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rename,
-  stat,
-  unlink,
-} from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { z } from "zod/v4";
 
-import { withFileLock } from "../../common/file-lock.js";
 import { listOrqProfiles, type OrqProfile } from "../../common/orq-client.js";
-import { getStoreDir } from "../../common/run-store-dir.js";
 import { resolveColumns } from "../../trace-finder/columns.js";
 import {
   ExplorerView,
@@ -53,11 +39,6 @@ import {
   type DashboardAuth,
   resolveDashboardAuth,
 } from "../auth.js";
-import {
-  FINDER_EXPORT_REFERENCE_DIR,
-  readPrivateFinderReference,
-  validatePrivateFinderReferenceDir,
-} from "../insights-launch.js";
 import { cliSlugRenderScope } from "../orq-workspace.js";
 import { requestRejected } from "../security.js";
 import {
@@ -90,21 +71,12 @@ import {
   scopeToggle,
   spanTree,
 } from "./views.js";
-export {
-  FINDER_EXPORT_REFERENCE_DIR,
-  readPrivateFinderReference,
-  validatePrivateFinderReferenceDir,
-};
 
 const NUMERIC_FIELDS = NUMERIC_FACET_NAMES.flatMap((name) => [
   `${name}_min`,
   `${name}_max`,
 ]);
 export const CONFIRM_ROWS = 500;
-const FINDER_EXPORT_RETENTION = 50;
-const HOUR_MS = 3_600_000;
-const FINDER_EXPORT_HANDOFF_GRACE_MS = HOUR_MS;
-const FINDER_EXPORT_REFERENCE_MAX_AGE_MS = 30 * 24 * HOUR_MS;
 const CATALOGUE_TTL_MS = 5 * 60_000;
 const CATALOGUE_FAILURE_TTL_MS = 60_000;
 
@@ -122,221 +94,6 @@ const errorText = (error: unknown) =>
     : error instanceof Error
       ? error.message
       : String(error);
-
-const expandUser = (value: string) =>
-  value === "~" || value.startsWith("~/")
-    ? join(homedir(), value.slice(1))
-    : value;
-
-function exportCandidate(value: unknown, exportRoot: string): string | null {
-  if (typeof value !== "string" || !value) return null;
-  const candidate = expandUser(value);
-  const resolved = resolve(
-    isAbsolute(candidate) ? candidate : join(exportRoot, candidate),
-  );
-  return dirname(resolved) === exportRoot &&
-    basename(resolved).startsWith("trace-finder-") &&
-    resolved.endsWith(".json")
-    ? resolved
-    : null;
-}
-
-async function inflightFinderExport(
-  marker: string,
-  manifestsDir: string,
-  exportRoot: string,
-  now: number,
-): Promise<[string | null, boolean]> {
-  try {
-    // An unreadable marker can block pruning while it might still belong to
-    // a live run, but the lease itself expires after the maximum run age.
-    const markerInfo = await lstat(marker);
-    if (now - markerInfo.mtimeMs > FINDER_EXPORT_REFERENCE_MAX_AGE_MS) {
-      if (markerInfo.isDirectory())
-        console.warn(`Ignoring expired non-file Finder export lease ${marker}`);
-      else {
-        await unlink(marker).catch(() => undefined);
-        console.warn(
-          `Removed expired Finder export lease ${marker} before pruning`,
-        );
-      }
-      return [null, true];
-    }
-    const stem = basename(marker, ".json");
-    if (!/^[\p{L}\p{N}_-]+$/u.test(stem) || !/[\p{L}\p{N}]/u.test(stem)) {
-      console.warn(
-        `Could not inspect in-flight Finder export reference with invalid run ID: ${marker}`,
-      );
-      return [null, false];
-    }
-    const data = await readPrivateFinderReference(marker);
-    const manifestPath = join(manifestsDir, `${stem}.json`);
-    const manifest: unknown = JSON.parse(await readFile(manifestPath, "utf8"));
-    if (manifest === null || typeof manifest !== "object") return [null, false];
-    const age = now - (await stat(manifestPath)).mtimeMs;
-    if (
-      (manifest as Record<string, unknown>).status !== "running" ||
-      age > FINDER_EXPORT_REFERENCE_MAX_AGE_MS
-    ) {
-      await unlink(marker).catch(() => undefined);
-      return [null, true];
-    }
-    const value = data.finder_export;
-    if (typeof value !== "string" || !value) return [null, false];
-    return [exportCandidate(value, exportRoot), true];
-  } catch (error) {
-    console.warn(
-      `Could not inspect in-flight Finder export reference ${marker}: ${errorText(error)}`,
-    );
-    return [null, false];
-  }
-}
-
-async function referencedFinderExports(
-  exportDir: string,
-): Promise<Set<string> | null> {
-  const referenced = new Set<string>();
-  const runsDir = getStoreDir("insights-runs");
-  let runPaths: string[];
-  try {
-    runPaths = (
-      await readdir(runsDir).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return [] as string[];
-        throw error;
-      })
-    )
-      .filter((name) => name.startsWith("insights_") && name.endsWith(".json"))
-      .map((name) => join(runsDir, name));
-  } catch (error) {
-    console.warn(
-      `Could not inspect Insights runs for Finder export references: ${errorText(error)}`,
-    );
-    return null;
-  }
-  const exportRoot = resolve(exportDir);
-  for (const runPath of runPaths) {
-    try {
-      const data: unknown = JSON.parse(await readFile(runPath, "utf8"));
-      const population =
-        data !== null && typeof data === "object"
-          ? (data as Record<string, unknown>).population
-          : null;
-      const value =
-        population !== null && typeof population === "object"
-          ? (population as Record<string, unknown>).finder_export
-          : null;
-      const candidate = exportCandidate(value, exportRoot);
-      if (candidate !== null) referenced.add(candidate);
-    } catch (error) {
-      console.warn(
-        `Could not inspect Insights run ${runPath} for Finder export references: ${errorText(error)}`,
-      );
-      return null;
-    }
-  }
-  const referencesDir = join(runsDir, FINDER_EXPORT_REFERENCE_DIR);
-  try {
-    await validatePrivateFinderReferenceDir(referencesDir);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return referenced;
-    console.warn(
-      `Could not inspect Finder export lease directory ${referencesDir}: ${errorText(error)}`,
-    );
-    return null;
-  }
-  const now = Date.now();
-  for (const name of await readdir(referencesDir)) {
-    if (!name.endsWith(".json")) continue;
-    const [candidate, trusted] = await inflightFinderExport(
-      join(referencesDir, name),
-      join(runsDir, ".manifests"),
-      exportRoot,
-      now,
-    );
-    if (!trusted) return null;
-    if (candidate !== null) referenced.add(candidate);
-  }
-  return referenced;
-}
-
-async function pruneFinderExportsLocked(exportDir: string): Promise<void> {
-  try {
-    const files: { path: string; mtimeNs: bigint; mtimeMs: number }[] = [];
-    for (const name of await readdir(exportDir)) {
-      if (!name.startsWith("trace-finder-") || !name.endsWith(".json"))
-        continue;
-      const path = join(exportDir, name);
-      const info = await lstat(path, { bigint: true });
-      if (info.isFile())
-        files.push({
-          path: resolve(path),
-          mtimeNs: info.mtimeNs,
-          mtimeMs: Number(info.mtimeMs),
-        });
-    }
-    files.sort((a, b) =>
-      a.mtimeNs === b.mtimeNs ? 0 : a.mtimeNs > b.mtimeNs ? -1 : 1,
-    );
-    // With at most the retention limit of exports, every unreferenced file is
-    // retained anyway, so skip scanning Insights until pruning could remove one.
-    if (files.length <= FINDER_EXPORT_RETENTION) return;
-    const retained = await referencedFinderExports(exportDir);
-    if (retained === null) {
-      console.warn(
-        "Skipping Finder export pruning because Insights references could not be verified",
-      );
-      return;
-    }
-    const cutoff = Date.now() - FINDER_EXPORT_HANDOFF_GRACE_MS;
-    for (const file of files)
-      if (file.mtimeMs >= cutoff) retained.add(file.path);
-    const unreferenced = files.filter((file) => !retained.has(file.path));
-    for (const file of unreferenced.slice(FINDER_EXPORT_RETENTION))
-      await unlink(file.path).catch((error: unknown) =>
-        console.warn(
-          `Could not remove expired Finder export ${basename(file.path)}: ${errorText(error)}`,
-        ),
-      );
-  } catch (error) {
-    console.warn(
-      `Could not prune saved Finder exports in ${exportDir}: ${errorText(error)}`,
-    );
-  }
-}
-
-export async function pruneFinderExports(exportDir: string): Promise<void> {
-  await mkdir(exportDir, { recursive: true });
-  await withFileLock(join(exportDir, ".finder-export.lock"), () =>
-    pruneFinderExportsLocked(exportDir),
-  );
-}
-
-export async function saveFinderExport(
-  exportDir: string,
-  exportName: string,
-  payload: string,
-): Promise<void> {
-  await mkdir(exportDir, { recursive: true });
-  await withFileLock(join(exportDir, ".finder-export.lock"), async () => {
-    const temporary = join(
-      exportDir,
-      `.finder-${randomBytes(6).toString("hex")}.tmp`,
-    );
-    try {
-      const handle = await open(temporary, "wx", 0o600);
-      try {
-        await handle.writeFile(payload, "utf8");
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename(temporary, join(exportDir, exportName));
-    } finally {
-      await unlink(temporary).catch(() => undefined);
-    }
-    await pruneFinderExportsLocked(exportDir);
-  });
-}
 
 export async function spanTreeFragment(
   traceId: string,
@@ -1505,18 +1262,6 @@ export function finderRoutes(
         409,
       );
     const payload = exportJson(snapshot);
-    try {
-      await saveFinderExport(
-        getStoreDir("finder-exports"),
-        exportName,
-        payload,
-      );
-    } catch (error) {
-      console.warn(
-        `Could not save Finder export for Insights: ${errorText(error)}`,
-      );
-      return text("Could not save Finder export for Insights.", 500);
-    }
     return new Response(payload, {
       headers: {
         "content-type": "application/json",

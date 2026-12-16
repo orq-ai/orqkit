@@ -4,6 +4,7 @@ import { PYTHON_CONFIG_KEYS } from "../../../src/lib/common/python-config-keys.j
 import {
   camelToSnake,
   snakeToCamel,
+  toPythonKeys,
 } from "../../../src/lib/common/python-json.js";
 import { PYTHON_SHAPES } from "../../../src/lib/common/python-shapes.js";
 
@@ -27,4 +28,9 @@ test("camelToSnake matches every digit-bearing Python field", () => {
   expect(camelToSnake("cacheCreation1hTokens")).toBe(
     "cache_creation_1h_tokens",
   );
+});
+
+test("PythonModel rejects an unknown model name at compile time", () => {
+  // @ts-expect-error misspelled model
+  expect(toPythonKeys({}, "NoSuchModel")).toEqual({});
 });

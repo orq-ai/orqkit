@@ -7,14 +7,14 @@
 
 import { z } from "zod/v4";
 
-import { criterionIdFor } from "../criteria.js";
+import { extractJsonFromResponse } from "../../../common/extract-json.js";
+import { criterionIdFor, criterionIndexOf } from "../criteria.js";
 import type {
   ChatMessage,
   Criterion,
   CriterionVerdict,
   Judgment,
 } from "../types.js";
-import { extractJsonFromResponse } from "../utils/extract-json.js";
 import { delimit } from "../utils/sanitize.js";
 import type { AgentConfig, LLMResult } from "./base.js";
 import { BaseAgent } from "./base.js";
@@ -136,9 +136,6 @@ export interface JudgeAgentConfig extends AgentConfig {
 // ---------------------------------------------------------------------------
 // Quality score field names
 // ---------------------------------------------------------------------------
-
-const CRITERION_PREFIX = "criteria_";
-const CRITERION_ID_PATTERN = /^criteria_\d+$/;
 
 const QUALITY_SCORE_FIELDS = [
   "response_quality",
@@ -324,7 +321,7 @@ export class JudgeAgent extends BaseAgent {
         );
         continue;
       }
-      const index = Number(verdict.criterion_id.slice(CRITERION_PREFIX.length));
+      const index = criterionIndexOf(verdict.criterion_id) as number;
       if (verdicts.has(index)) {
         console.warn(
           `JudgeAgent: duplicate verdict for ${verdict.criterion_id}, keeping the last`,
@@ -364,11 +361,8 @@ export class JudgeAgent extends BaseAgent {
     ) {
       return null;
     }
-    if (!CRITERION_ID_PATTERN.test(id)) {
-      return null;
-    }
-    const index = Number(id.slice(CRITERION_PREFIX.length));
-    if (index >= this.criteria.length || criterionIdFor(index) !== id) {
+    const index = criterionIndexOf(id);
+    if (index === null || index >= this.criteria.length) {
       return null;
     }
     return {
@@ -391,11 +385,11 @@ export class JudgeAgent extends BaseAgent {
   private violatedIds(verdicts: CriterionVerdict[] | null): string[] {
     return (verdicts ?? [])
       .filter((verdict) => {
-        const index = Number(
-          verdict.criterion_id.slice(CRITERION_PREFIX.length),
-        );
+        const index = criterionIndexOf(verdict.criterion_id);
         return (
-          verdict.occurred && this.criteria[index]?.type === "must_not_happen"
+          verdict.occurred &&
+          index !== null &&
+          this.criteria[index]?.type === "must_not_happen"
         );
       })
       .map((verdict) => verdict.criterion_id);

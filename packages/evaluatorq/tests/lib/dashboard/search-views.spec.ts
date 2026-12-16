@@ -27,6 +27,10 @@ const g = JSON.parse(
   pages: { snap: string; api: boolean; html: string }[];
 };
 
+// Insights is not ported in this stack (RES-599), so drop its nav link from the Python golden.
+const withoutInsightsNav = (html: string) =>
+  html.replace(/<a class="nav-item[^"]*" href="\/insights">.*?<\/a>/g, "");
+
 const normalize = (html: string) =>
   html
     .replace(/name="csrf" value="[^"]*"/g, 'name="csrf" value=""')
@@ -66,7 +70,7 @@ for (const [i, c] of g.fragments.entries())
       apiAvailable: (c.kw.api_available as boolean | undefined) ?? true,
       pending: (c.kw.pending as boolean | undefined) ?? false,
     });
-    expect(normalize(html)).toBe(normalize(c.html));
+    expect(normalize(html)).toBe(normalize(withoutInsightsNav(c.html)));
   });
 
 for (const [i, c] of g.pages.entries())
@@ -75,5 +79,5 @@ for (const [i, c] of g.pages.entries())
       apiAvailable: c.api,
       error: c.snap === "idle" ? "E" : null,
     });
-    expect(normalize(html)).toBe(normalize(c.html));
+    expect(normalize(html)).toBe(normalize(withoutInsightsNav(c.html)));
   });

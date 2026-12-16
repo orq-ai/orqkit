@@ -1,4 +1,3 @@
-- plotly.js-gl3d-dist-min 4.1.1, MIT, https://cdn.jsdelivr.net/npm/plotly.js-gl3d-dist-min@4.1.1/plotly-gl3d.min.js
 - vega 5.30.0, BSD-3-Clause, https://cdn.jsdelivr.net/npm/vega@5.30.0/build/vega.min.js
 - vega-lite 5.21.0, BSD-3-Clause, https://cdn.jsdelivr.net/npm/vega-lite@5.21.0/build/vega-lite.min.js
 - vega-embed 6.29.0, BSD-3-Clause, https://cdn.jsdelivr.net/npm/vega-embed@6.29.0/build/vega-embed.min.js

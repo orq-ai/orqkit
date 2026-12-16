@@ -20,7 +20,7 @@ import {
   resolveEvaluationMode,
 } from "./common/runner-input.js";
 import { processDataPointEffect } from "./effects.js";
-import { resolveOrqHost } from "./orq-host.js";
+import { resolveOrqHost, resolveOrqHostParam } from "./orq-host.js";
 import {
   ProgressService,
   ProgressServiceLive,
@@ -99,11 +99,11 @@ function normalizeEvaluatorParams(
   if (!Number.isInteger(parallelism) || parallelism < 1)
     throw new RangeError("datapointParallelism must be a positive integer");
   checkLlmParallelism(params.llmParallelism ?? undefined);
-  const baseUrl =
-    params.baseUrl ??
-    (params.sendResults !== false && process.env.ORQ_API_KEY
+  const baseUrl = params.baseUrl
+    ? resolveOrqHostParam(params.baseUrl)
+    : params.sendResults !== false && process.env.ORQ_API_KEY
       ? resolveOrqHost()
-      : undefined);
+      : undefined;
   return { ...params, parallelism, baseUrl };
 }
 export async function evaluatorq(

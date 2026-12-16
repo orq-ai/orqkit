@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, extname, resolve } from "node:path";
 
+import { pythonIsoformat } from "../formats/time.js";
 import type { FacetClient } from "../trace-finder/facets.js";
 import type {
   OrqSourceClient,
@@ -194,9 +195,7 @@ function requireBinary(): string {
 
 export function jsonValue(value: unknown): unknown {
   if (value instanceof Date) {
-    const iso = value.toISOString();
-    const ms = iso.slice(20, 23);
-    return `${iso.slice(0, 19)}${ms === "000" ? "" : `.${ms}000`}+00:00`;
+    return pythonIsoformat(value);
   }
   if (Array.isArray(value)) return value.map(jsonValue);
   if (value !== null && typeof value === "object") {

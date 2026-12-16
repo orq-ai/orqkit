@@ -1174,17 +1174,6 @@ export interface BodyOptions {
   explorerView?: ExplorerView | null;
 }
 
-const shellQuote = (value: string) =>
-  value === ""
-    ? "''"
-    : /^[\w@%+=:,./-]+$/.test(value)
-      ? value
-      : `'${value.replaceAll("'", "'\"'\"'")}'`;
-const pyRepr = (value: string) =>
-  value.includes("'") && !value.includes('"')
-    ? `"${value.replaceAll("\\", "\\\\")}"`
-    : `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
-
 export function runStatus(
   snapshot: RunSnapshot,
   options: { hasExplorer: boolean },
@@ -1243,22 +1232,10 @@ export function body(
   let analyze = "";
   if (snapshot.state === "completed" && snapshot.dimensions !== null) {
     const exportName = exportFilename(snapshot);
-    const localFilename = shellQuote(exportName);
-    const powershellFilename = `'${exportName.replaceAll("'", "''")}'`;
-    const python =
-      "from pathlib import Path\n" +
-      "from evaluatorq.insights import InsightsPopulation, insights_sync\n\n" +
-      `population = InsightsPopulation.from_finder_export(Path(${pyRepr(exportName)}))\n` +
-      "run = insights_sync(population)";
     analyze =
-      '<section class="finder-analyze-matches"><h3>Analyze matches</h3>' +
-      "<p>Download the completed export to use it with the CLI or Python. A server-side copy is also saved for " +
-      "the Insights wizard; enter the filename there. The examples below expect the downloaded file in your " +
-      "current directory.</p>" +
-      `<p><a class="btn-secondary" href="/find/export.json?export=${quote(exportName)}">Download and save ${esc(exportName)}</a></p>` +
-      `<label>CLI (macOS/Linux)</label><pre><code>eq insights --from-finder ${esc(localFilename)}</code></pre>` +
-      `<label>CLI (Windows PowerShell)</label><pre><code>eq insights --from-finder ${esc(powershellFilename)}</code></pre>` +
-      `<label>Python</label><pre><code>${esc(python)}</code></pre></section>`;
+      '<section class="finder-analyze-matches"><h3>Export matches</h3>' +
+      "<p>Download the completed export as JSON.</p>" +
+      `<p><a class="btn-secondary" href="/find/export.json?export=${quote(exportName)}">Download ${esc(exportName)}</a></p></section>`;
   }
   return `${controlsHtml}${runStatus(snapshot, { hasExplorer: explorerView !== null })}${analyze}`;
 }

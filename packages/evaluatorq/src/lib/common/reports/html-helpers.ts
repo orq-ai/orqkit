@@ -1,17 +1,14 @@
 import { LOGO_SVG } from "./logo-svg.js";
-import { pyFixed, pyG, pyPercent, pyRound } from "./number-format.js";
+import { pyG, pyPercent, pyRound } from "./number-format.js";
 import { COLORS, type ColorScale } from "./palette.js";
 import { REPORT_CSS } from "./report-css.js";
 import {
   renderSvg,
   type VegaSpec,
-  vlAvailable,
   vlBarH,
   vlDonut,
   vlHeatmap,
   vlHistogram,
-  vlLine,
-  vlSparkline,
 } from "./vega.js";
 
 export const STATUS_COLORS = {
@@ -148,10 +145,6 @@ export function truncatePlain(text: string, maxChars = 800): string {
   return `${chars.slice(0, maxChars).join("")}\n\n[truncated: full text in report JSON]`;
 }
 
-export function chartsAvailable(): Promise<boolean> {
-  return vlAvailable();
-}
-
 async function chartCard(spec: VegaSpec, title: string): Promise<string> {
   const svg = await renderSvg(spec);
   return svg
@@ -178,30 +171,6 @@ export async function renderDonutChart(options: {
       labels: kept.map((i) => labels[i] as string),
       values: kept.map((i) => values[i] as number),
       colors: kept.map((i) => colors[i] as string),
-    }),
-    title,
-  );
-}
-
-export async function renderHorizontalBarChart(options: {
-  labels: readonly string[];
-  values: readonly number[];
-  color: string;
-  title: string;
-  xTitle: string;
-  valueSuffix?: string;
-}): Promise<string> {
-  const { labels, values, color, title, xTitle, valueSuffix = "" } = options;
-  if (labels.length === 0) {
-    return "";
-  }
-  return chartCard(
-    vlBarH({
-      labels,
-      values,
-      color,
-      xTitle,
-      valueLabels: values.map((v) => `${pyFixed(v, 0)}${valueSuffix}`),
     }),
     title,
   );
@@ -238,21 +207,6 @@ export function scaleColor(value: number, scale: ColorScale): string {
     }
   }
   return (scale[scale.length - 1] as readonly [number, string])[1];
-}
-
-export async function svgDonut(options: {
-  labels: readonly string[];
-  values: readonly number[];
-  colors: readonly string[];
-  centerLabel: string;
-  title: string;
-}): Promise<string> {
-  const { title, ...donut } = options;
-  const total = donut.values.reduce((sum, v) => (v > 0 ? sum + v : sum), 0);
-  if (total <= 0) {
-    return "";
-  }
-  return chartCard(vlDonut(donut), title);
 }
 
 export async function svgBar(options: {
@@ -324,24 +278,6 @@ export async function renderHistogram(options: {
   }
   const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
   return chartCard(vlHistogram({ values, bins, mean }), title);
-}
-
-export async function renderLineChart(options: {
-  xLabels: readonly string[];
-  series: readonly (readonly [string, readonly (number | null)[]])[];
-  title: string;
-}): Promise<string> {
-  const { xLabels, series, title } = options;
-  if (xLabels.length === 0 || series.length === 0) {
-    return "";
-  }
-  return chartCard(vlLine({ xLabels, series }), title);
-}
-
-export async function renderSparkline(
-  values: readonly number[],
-): Promise<string> {
-  return values.length === 0 ? "" : renderSvg(vlSparkline({ values }));
 }
 
 export function entryOutcome(entry: {

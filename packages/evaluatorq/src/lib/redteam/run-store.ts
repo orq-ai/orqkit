@@ -4,23 +4,24 @@ import { join } from "node:path";
 import { writePrivateAtomic } from "../common/private-files.js";
 import {
   camelToSnake,
-  isPlain,
   pythonJsonDumps,
   toPythonKeys,
 } from "../common/python-json.js";
+import { isRecord } from "../common/records.js";
 import { REPLAY_VERSION, REPLAY_VERSION_KEY } from "../common/replay.js";
 import { getStoreDir } from "../common/run-store-dir.js";
+import { pythonIsoformat } from "../formats/time.js";
 import type { SaveMode } from "./contracts.js";
 import { DATAPOINTS_KEY, RUN_CONFIG_KEY } from "./replay.js";
 import type { RedTeamReport } from "./reports/models.js";
 
 export const getRedteamRunsDir = (): string => getStoreDir("runs");
 export function pythonDatapointInputs(inputs: unknown): unknown {
-  if (!isPlain(inputs)) return inputs;
+  if (!isRecord(inputs)) return inputs;
   return Object.fromEntries(
     Object.entries(inputs).map(([key, value]) => [
       camelToSnake(key),
-      key === "strategy" && isPlain(value)
+      key === "strategy" && isRecord(value)
         ? toPythonKeys(value, "AttackStrategy")
         : value,
     ]),
@@ -30,7 +31,7 @@ function pythonStageData(filename: string, data: unknown): unknown {
   if (!Array.isArray(data)) return data;
   if (filename.startsWith("01_")) return data.map(pythonDatapointInputs);
   return (toPythonKeys(data, "DataPointResult") as unknown[]).map((row) =>
-    isPlain(row) && isPlain(row.dataPoint)
+    isRecord(row) && isRecord(row.dataPoint)
       ? {
           ...row,
           dataPoint: {
@@ -41,9 +42,7 @@ function pythonStageData(filename: string, data: unknown): unknown {
       : row,
   );
 }
-/** datetime.now(timezone.utc).isoformat(): microseconds and "+00:00". */
-const pythonUtcNow = (): string =>
-  new Date().toISOString().replace(/\.(\d{3})Z$/, ".$1000+00:00");
+const pythonUtcNow = (): string => pythonIsoformat(new Date());
 export const pythonReport = (report: RedTeamReport): Record<string, unknown> =>
   toPythonKeys(report.toJSON(), "RedTeamReport") as Record<string, unknown>;
 export async function saveRedteamStage(
