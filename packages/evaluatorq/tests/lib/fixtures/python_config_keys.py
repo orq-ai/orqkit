@@ -1,8 +1,8 @@
 import json, sys, typing, types
 from importlib.metadata import version
 
-if version('evaluatorq') != '1.85.0':
-    raise SystemExit('Use evaluatorq v1.85.0, commit a59c3a862dcb6a991ba660fe1bd13f56838b73ed')
+if version('evaluatorq') != '1.118.0':
+    raise SystemExit('Use evaluatorq v1.118.0, commit d82e950fbb996c0ab7e7dbf034171b31b2aae91b')
 
 from pydantic import AliasChoices, AliasPath, BaseModel
 from evaluatorq.redteam.run_config import RedTeamCliConfig

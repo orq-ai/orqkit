@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pinned Python reference
-        run: python -m pip install "evaluatorq==1.85.0" "openai==2.32.0"
+        run: python -m pip install "evaluatorq==1.118.0" "openai==2.32.0"
 
       - name: Verify Python loading
         env:
