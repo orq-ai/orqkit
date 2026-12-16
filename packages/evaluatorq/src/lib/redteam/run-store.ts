@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { writePrivateAtomic } from "../common/private-files.js";
 import {
   camelToSnake,
-  isPlain,
   pythonJsonDumps,
   toPythonKeys,
 } from "../common/python-json.js";
+import { isRecord } from "../common/records.js";
 import { REPLAY_VERSION, REPLAY_VERSION_KEY } from "../common/replay.js";
 import { getStoreDir } from "../common/run-store-dir.js";
 import type { SaveMode } from "./contracts.js";
@@ -16,11 +16,11 @@ import type { RedTeamReport } from "./reports/models.js";
 
 export const getRedteamRunsDir = (): string => getStoreDir("runs");
 export function pythonDatapointInputs(inputs: unknown): unknown {
-  if (!isPlain(inputs)) return inputs;
+  if (!isRecord(inputs)) return inputs;
   return Object.fromEntries(
     Object.entries(inputs).map(([key, value]) => [
       camelToSnake(key),
-      key === "strategy" && isPlain(value)
+      key === "strategy" && isRecord(value)
         ? toPythonKeys(value, "AttackStrategy")
         : value,
     ]),
@@ -30,7 +30,7 @@ function pythonStageData(filename: string, data: unknown): unknown {
   if (!Array.isArray(data)) return data;
   if (filename.startsWith("01_")) return data.map(pythonDatapointInputs);
   return (toPythonKeys(data, "DataPointResult") as unknown[]).map((row) =>
-    isPlain(row) && isPlain(row.dataPoint)
+    isRecord(row) && isRecord(row.dataPoint)
       ? {
           ...row,
           dataPoint: {

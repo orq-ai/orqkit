@@ -14,6 +14,7 @@ import {
 import { getSimulationRunsDir } from "../../integrations/simulation/run-store.js";
 import { getPairwiseRunsDir } from "../../pairwise-run.js";
 import { getRedteamRunsDir } from "../../redteam/run-store.js";
+import { LruCache } from "../lru.js";
 import {
   iterReportFiles,
   listManifests,
@@ -67,24 +68,17 @@ export function defaultRoots(): string[] {
   return [getRedteamRunsDir(), getSimulationRunsDir(), getPairwiseRunsDir()];
 }
 
-const JSON_CACHE_SIZE = 64;
-const jsonCache = new Map<string, { mtimeNs: bigint; data: unknown }>();
+const jsonCache = new LruCache<string, { mtimeNs: bigint; data: unknown }>(64);
 
 export async function readJsonCached(path: string): Promise<unknown> {
   const key = canonicalPath(path);
   const { mtimeNs } = await stat(key, { bigint: true });
   const hit = jsonCache.get(key);
   if (hit && hit.mtimeNs === mtimeNs) {
-    jsonCache.delete(key);
-    jsonCache.set(key, hit);
     return structuredClone(hit.data);
   }
   const data: unknown = JSON.parse(await readFile(key, "utf8"));
   jsonCache.set(key, { mtimeNs, data });
-  if (jsonCache.size > JSON_CACHE_SIZE) {
-    const oldest = jsonCache.keys().next().value;
-    if (oldest !== undefined) jsonCache.delete(oldest);
-  }
   return structuredClone(data);
 }
 

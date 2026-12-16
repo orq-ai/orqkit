@@ -1,5 +1,6 @@
 import { pythonJson } from "../formats/json.js";
 import { PYTHON_SHAPES, type ShapeRef } from "./python-shapes.js";
+import { isRecord } from "./records.js";
 
 export type PythonModel = keyof typeof PYTHON_SHAPES & string;
 
@@ -18,9 +19,6 @@ function byPython(model: string): Map<string, [string, ShapeRef]> {
   return map;
 }
 
-export const isPlain = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 // Python splits a digit run off only when a unit follows it: cache_creation_1h_tokens
 // and coords_2d, but p95_ms and finder_export_snapshot_sha256.
 export const camelToSnake = (key: string): string =>
@@ -34,7 +32,7 @@ export const snakeToCamel = (key: string): string =>
 function convert(value: unknown, ref: ShapeRef, write: boolean): unknown {
   if (ref === null) return value;
   if (Array.isArray(value)) return value.map((v) => convert(v, ref, write));
-  if (!isPlain(value)) return value;
+  if (!isRecord(value)) return value;
   if (typeof ref !== "string")
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, convert(v, ref[1], write)]),

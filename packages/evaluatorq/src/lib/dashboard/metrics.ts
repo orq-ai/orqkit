@@ -1,10 +1,11 @@
 import { realpathSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import {
   type Fingerprint,
   fingerprint,
+  readJsonCached as libraryReadJsonCached,
   type ReportCard,
   scan,
 } from "../common/dashboard/library.js";
@@ -144,23 +145,10 @@ export function zeroEvaluatedAttacks(summary: JsonObject): boolean {
 // Report data access
 // ---------------------------------------------------------------------------
 
-const jsonCache = new LruCache<string, JsonObject>(64);
-
 async function readJsonCached(path: string): Promise<JsonObject | null> {
   try {
-    const resolved = resolve(path);
-    const stats = await stat(resolved, { bigint: true });
-    const key = `${resolved}|${stats.mtimeNs}`;
-    const cached = jsonCache.get(key);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const parsed: unknown = JSON.parse(await readFile(resolved, "utf8"));
-    if (!isRecord(parsed)) {
-      return null;
-    }
-    jsonCache.set(key, parsed);
-    return parsed;
+    const parsed = await libraryReadJsonCached(path);
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }

@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { getField } from "./common/fields.js";
 import { UNKNOWN_ARGUMENTS, wireArguments } from "./common/messages.js";
-import { isPlain, snakeToCamel } from "./common/python-json.js";
+import { snakeToCamel } from "./common/python-json.js";
+import { isRecord } from "./common/records.js";
 import {
   iterPaired,
   PairedToolCall,
@@ -1330,7 +1331,7 @@ export const RUN_SUMMARY_TOTAL_KEY = "totalResults";
 export const RUN_SUMMARY_VERSION = 1;
 
 const acceptSnakeKeys = (value: unknown): unknown => {
-  if (!isPlain(value)) return value;
+  if (!isRecord(value)) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, field]) => [snakeToCamel(key), field]),
   );

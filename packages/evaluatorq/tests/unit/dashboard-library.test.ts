@@ -81,6 +81,19 @@ describe("reportId", () => {
     expect(fromAbsolute).not.toContain("+");
     expect(fromAbsolute).not.toBe(await reportId(join(dir, "other.json")));
   });
+
+  it("keeps the id of a deleted report under a symlinked directory", async () => {
+    const dir = await tempDir("dash-id-gone-");
+    const real = join(dir, "real");
+    await mkdir(real);
+    await writeFile(join(real, "x.json"), "{}", "utf8");
+    const linked = join(dir, "linked");
+    await symlink(real, linked);
+    const live = await reportId(join(linked, "x.json"));
+    await rm(join(real, "x.json"));
+    expect(await reportId(join(linked, "x.json"))).toBe(live);
+    expect(await reportId(join(real, "x.json"))).toBe(live);
+  });
 });
 
 describe("manifestCardId", () => {

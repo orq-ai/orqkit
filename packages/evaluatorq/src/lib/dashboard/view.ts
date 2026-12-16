@@ -234,7 +234,7 @@ function statTile(label: string, value: string, unit = "", sub = ""): string {
   );
 }
 
-export function panel(
+function panel(
   title: string,
   sub: string,
   inner: string,
