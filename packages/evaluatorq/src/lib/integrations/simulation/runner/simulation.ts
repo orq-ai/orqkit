@@ -535,9 +535,20 @@ export class SimulationRunner {
       // A must_happen that has not occurred yet might still have occurred later,
       // so an aborted run only reports what is certain and marks the rest as not
       // audited.
-      result.rules_broken = tracker.confirmedBrokenIds;
+      const broken = tracker.confirmedBrokenIds;
+      const unconfirmed = new Set(tracker.unconfirmedIds);
+      const audited = new Set(
+        [...tracker.auditedIds].filter((id) => !unconfirmed.has(id)),
+      );
+      result.rules_broken = broken;
       result.criteria_verified = tracker.verified;
-      result.metadata.criteria_meta = null;
+      result.criteria_results = buildCriteriaResults(scenario, broken);
+      result.metadata.criteria_meta = buildCriteriaMeta(
+        scenario,
+        broken,
+        audited,
+        tracker.evidence,
+      );
       return result;
     }
   }

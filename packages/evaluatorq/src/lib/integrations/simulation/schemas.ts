@@ -2,7 +2,7 @@
  * Zod schemas for optional runtime validation of simulation types.
  */
 
-import { z } from "zod";
+import { z } from "zod/v4";
 
 export const PersonaSchema = z.object({
   name: z.string(),

@@ -245,7 +245,7 @@ async function _simulateCore(
   }));
 
   if (orqHost) {
-    console.log(
+    console.warn(
       `Uploading simulation transcripts to ${orqHost} as experiment "${evaluationName}". Pass uploadResults: false to keep them local.`,
     );
   }
