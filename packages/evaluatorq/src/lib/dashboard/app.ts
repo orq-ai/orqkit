@@ -27,7 +27,6 @@ import { compressionInspectorRoutes } from "./compression-inspector.js";
 import { applyOrAll, FILTERS, parseSelections } from "./filters.js";
 import { pyInt } from "./format.js";
 import { htmlResponse as html, textResponse as text } from "./http.js";
-import { type InsightsRouteDeps, insightsRoutes } from "./insights-routes.js";
 import { landing, redteamOverview, runRows, simOverview } from "./metrics.js";
 import { cliSlugRenderScope } from "./orq-workspace.js";
 import { comparePairwiseRoute } from "./pairwise-compare.js";
@@ -454,7 +453,6 @@ export function createDashboardHandler(
     finder?: FinderState | null;
     settings?: SettingsRouteDeps;
     apply?: ApplyRouteDeps;
-    insights?: InsightsRouteDeps;
   } = {},
 ): (req: Request) => Promise<Response> {
   const roots = () => options.roots ?? defaultRoots();
@@ -469,10 +467,6 @@ export function createDashboardHandler(
     roots: () => options.roots ?? null,
     finder: options.finder ?? null,
     ...options.apply,
-  });
-  const insights = insightsRoutes({
-    finder: options.finder ?? null,
-    ...options.insights,
   });
   const handler = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
@@ -492,8 +486,6 @@ export function createDashboardHandler(
     if (configured) return configured;
     const applied = await apply(req, url);
     if (applied) return applied;
-    const insight = await insights(req, url);
-    if (insight) return insight;
     if (method === "GET" && path === "/") return index(url, roots());
     if (method === "GET" && path === "/auth/status")
       return Response.json(await authStatus());

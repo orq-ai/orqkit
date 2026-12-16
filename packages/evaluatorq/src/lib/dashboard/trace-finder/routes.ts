@@ -40,11 +40,6 @@ import {
   resolveDashboardAuth,
 } from "../auth.js";
 import { htmlResponse as html, textResponse as text } from "../http.js";
-import {
-  FINDER_EXPORT_REFERENCE_DIR,
-  readPrivateFinderReference,
-  validatePrivateFinderReferenceDir,
-} from "../insights-launch.js";
 import { cliSlugRenderScope } from "../orq-workspace.js";
 import { requestRejected } from "../security.js";
 import {

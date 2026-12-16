@@ -3479,17 +3479,17 @@ body:has(.finder-command) .finder-status.done, body:has(.finder-command) .finder
 .finder-analyze-matches label { display:block; margin:12px 0 4px; color:var(--text-muted); font-size:11px; font-weight:700; }
 .finder-analyze-matches pre { overflow:auto; margin:0; padding:10px; border-radius:6px; background:var(--surface-sunken); font-size:12px; }
 @media (max-width:600px) {
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-shell { flex-direction:column; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-sidebar,html.sidebar-collapsed body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-sidebar { position:static; width:auto; height:auto; padding:8px 12px 0; overflow:visible; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-brand,html.sidebar-collapsed body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-brand { justify-content:flex-start; padding:4px 6px 8px; }
-  html.sidebar-collapsed body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-brand .brand-name { display:inline; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-nav { flex-direction:row; overflow-x:auto; padding-bottom:8px; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .nav-item,html.sidebar-collapsed body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .nav-item { flex:none; justify-content:flex-start; padding:7px 9px; white-space:nowrap; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .nav-item.active { order:-1; }
-  html.sidebar-collapsed body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .nav-item span { display:inline; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .sidebar-toggle { display:none; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-content { padding:16px; }
-  body.eq-dashboard:has(:is(.insights-layout,.dash-wrap,.report-aligned)) .app-topbar { padding:0 16px; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-shell { flex-direction:column; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-sidebar,html.sidebar-collapsed body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-sidebar { position:static; width:auto; height:auto; padding:8px 12px 0; overflow:visible; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-brand,html.sidebar-collapsed body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-brand { justify-content:flex-start; padding:4px 6px 8px; }
+  html.sidebar-collapsed body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-brand .brand-name { display:inline; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-nav { flex-direction:row; overflow-x:auto; padding-bottom:8px; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .nav-item,html.sidebar-collapsed body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .nav-item { flex:none; justify-content:flex-start; padding:7px 9px; white-space:nowrap; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .nav-item.active { order:-1; }
+  html.sidebar-collapsed body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .nav-item span { display:inline; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .sidebar-toggle { display:none; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-content { padding:16px; }
+  body.eq-dashboard:has(:is(.dash-wrap,.report-aligned)) .app-topbar { padding:0 16px; }
 }
 
 .compression-inspector { min-width:0; max-width:1440px; margin:0 auto; }
