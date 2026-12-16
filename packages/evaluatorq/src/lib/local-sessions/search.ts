@@ -1,14 +1,6 @@
 import type { Dirent } from "node:fs";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
 import { blocksText } from "./items.js";
 import { errorKind } from "./jsonl.js";
@@ -25,17 +17,13 @@ import {
   type SessionSummary,
 } from "./models.js";
 import { READERS, type SessionReader } from "./readers.js";
-import { sessionRoots } from "./roots.js";
+import { inside, sessionRoots } from "./roots.js";
 
 const cache = new Map<string, SessionSummary | null>(),
   maxCache = 50000;
 export function clearSummaryCache(): void {
   cache.clear();
 }
-const inside = (path: string, root: string): boolean => {
-  const rel = relative(root, path);
-  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
-};
 async function actual(path: string): Promise<string> {
   try {
     return await realpath(path);

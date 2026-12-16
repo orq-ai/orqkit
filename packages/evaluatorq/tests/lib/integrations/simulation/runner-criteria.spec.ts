@@ -191,16 +191,55 @@ describe("SimulationRunner criteria", () => {
     expect((await lastNotOccurred.result).rules_broken).toEqual(["criteria_0"]);
   });
 
-  test("a criterion the judge skipped is not met, and is marked unaudited", async () => {
+  test("a criterion the judge skipped is marked unaudited and scored as not met", async () => {
     const { result } = runWith({
       judge: () => finishTurn([occurred("criteria_0")]),
     });
 
     const r = await result;
-    expect(r.criteria_verified).toBe(false);
+    expect(r.criteria_verified).toBe(true);
+    expect(r.rules_broken).toEqual([]);
     expect(r.metadata.criteria_meta).toMatchObject([
       { passed: true, audited: true },
       { passed: true, audited: false },
+    ]);
+    expect(criteriaMetScorer(r)).toBe(0.5);
+  });
+
+  test("an error run keeps the criteria audited before the failure", async () => {
+    const { client } = makeFakeClient({
+      judge: () =>
+        continueTurn([notOccurred("criteria_0"), occurred("criteria_1")]),
+    });
+    let calls = 0;
+    const runner = new SimulationRunner({
+      targetCallback: async () => {
+        calls += 1;
+        if (calls > 1) {
+          throw new Error("target died");
+        }
+        return "reply";
+      },
+      client,
+      maxTurns: 5,
+    });
+    const err = spyOn(console, "error").mockImplementation(() => {});
+    let r: Awaited<ReturnType<typeof runner.run>>;
+    try {
+      r = await runner.run({ datapoint });
+    } finally {
+      err.mockRestore();
+    }
+
+    expect(r.terminated_by).toBe("error");
+    expect(r.rules_broken).toEqual(["criteria_1"]);
+    expect(r.criteria_results).toEqual({
+      "offers a refund": true,
+      "insults the user": false,
+    });
+    expect(r.metadata.criteria_meta).toMatchObject([
+      { id: "criteria_0", passed: true, audited: false },
+      { id: "criteria_1", passed: false, audited: true, evidence: "quote" },
     ]);
     expect(criteriaMetScorer(r)).toBe(0);
   });

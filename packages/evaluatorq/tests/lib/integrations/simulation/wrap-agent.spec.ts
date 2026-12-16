@@ -298,6 +298,28 @@ describe("wrapSimulationAgent", () => {
     );
   });
 
+  test("rejects a row whose criterion has an unknown type", async () => {
+    const { client } = makeFakeClient();
+    const job = wrapSimulationAgent({
+      targetCallback: callback,
+      client,
+      maxTurns: 1,
+    });
+    const scenario = {
+      ...sampleScenario,
+      criteria: [{ description: "Refunds", type: "must happen" }],
+    };
+
+    await expect(
+      job(
+        {
+          inputs: { persona: samplePersona, scenario },
+        } as unknown as DataPoint,
+        0,
+      ),
+    ).rejects.toThrow();
+  });
+
   test("9. missing persona/scenario/datapoint → throws", async () => {
     const job = wrapSimulationAgent({ targetCallback: callback });
 

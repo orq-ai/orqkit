@@ -597,7 +597,7 @@ Selected tags also compute their metric dependencies. Results retain evidence an
 
 ## Local agent sessions
 
-`orq agent-sessions` lists coding-agent sessions on this machine from `claude-code`, `claude-desktop`, `codex` and `omp`. Subagent sessions are skipped. `--export` writes the matching sessions to a snapshot file. Usage errors exit with code 2 and runtime failures with code 1.
+`orq agent-sessions` searches coding-agent sessions on this machine from `claude-code`, `claude-desktop`, `codex` and `omp`. Subagent sessions are skipped. It lists matching sessions, and `--export` writes them to a trace snapshot file. Usage errors exit with code 2 and runtime failures with code 1.
 
 ```bash
 orq agent-sessions --source codex --text "flaky test" --export sessions.json

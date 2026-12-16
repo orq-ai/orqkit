@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 
 import type { SessionFamily } from "./models.js";
 
@@ -14,6 +14,10 @@ export function claudeDesktopDir(): string {
     );
   return join(homedir(), ".config", "Claude");
 }
+export const inside = (path: string, root: string): boolean => {
+  const rel = relative(root, path);
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
+};
 export function codexHome(): string {
   return process.env.CODEX_HOME || join(homedir(), ".codex");
 }
