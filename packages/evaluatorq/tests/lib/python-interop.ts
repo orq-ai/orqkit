@@ -21,3 +21,11 @@ export function keyDiff(python: unknown, ts: unknown) {
     onlyTs: [...b].filter((k) => !a.has(k)).sort(),
   };
 }
+
+/** Python's CLI is `eq`; ours is `orq`, so a golden's printed commands are renamed before comparing. */
+export function orqCommands(text: string): string {
+  return text.replace(
+    /\beq (?=(?:sim|redteam|dashboard|coding-agent)\b)/g,
+    "orq ",
+  );
+}

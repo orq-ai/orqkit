@@ -46,6 +46,12 @@ import { RedTeamInputSchema, StaticDatasetSchema } from "../../input.js";
 import { annotateCurrentSpan, setJurySpanAttrs } from "../../tracing.js";
 import { getEvaluatorForCategory } from "./evaluators.js";
 
+export function hfDatasetUrl(repo: string, filename: string): string {
+  const path = (value: string) =>
+    value.split("/").map(encodeURIComponent).join("/");
+  return `https://huggingface.co/datasets/${path(repo)}/resolve/main/${path(filename)}`;
+}
+
 export const DEFAULT_HF_REPO = "orq/redteam-vulnerabilities";
 export const DEFAULT_HF_FILENAME = "redteam_dataset.v2.json";
 export interface StaticDatasetOptions {
@@ -168,7 +174,7 @@ export async function loadOwaspAgenticDataset(
     let raw: unknown;
     try {
       const token = envRaw("HF_TOKEN"),
-        url = `https://huggingface.co/datasets/${repo.split("/").map(encodeURIComponent).join("/")}/resolve/main/${filename.split("/").map(encodeURIComponent).join("/")}`;
+        url = hfDatasetUrl(repo, filename);
       const response = await (options.fetch ?? globalThis.fetch)(url, {
         signal: options.signal,
         ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),

@@ -81,27 +81,24 @@ assert.equal(components.escapeHtml(`<>&"'`), "&lt;&gt;&amp;&quot;&#39;");
     true,
   );
 }
-
-{
-  assert.throws(
-    () =>
-      components.foldout({
-        key: "x",
-        summaryHtml: "x",
-        data: { 'onclick"': "bad" },
-      }),
-    /data names/i,
-  );
-  assert.throws(
-    () =>
-      components.foldout({
-        key: "x",
-        summaryHtml: "x",
-        data: { "ui-key": "override" },
-      }),
-    /ui-key/i,
-  );
-}
+assert.throws(
+  () =>
+    components.foldout({
+      key: "x",
+      summaryHtml: "x",
+      data: { 'onclick"': "bad" },
+    }),
+  /data names/i,
+);
+assert.throws(
+  () =>
+    components.foldout({
+      key: "x",
+      summaryHtml: "x",
+      data: { "ui-key": "override" },
+    }),
+  /ui-key/i,
+);
 
 {
   const html = components.resultFeedback({
