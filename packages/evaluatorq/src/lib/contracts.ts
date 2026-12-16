@@ -1305,7 +1305,6 @@ export interface ReportSection {
 export const ManifestSurface = {
   SIM: "sim",
   REDTEAM: "redteam",
-  INSIGHTS: "insights",
 } as const;
 export type ManifestSurface =
   (typeof ManifestSurface)[keyof typeof ManifestSurface];

@@ -573,7 +573,7 @@ test("open filter dropdown survives a fragment swap", () => {
   assert.equal(replacement.open, false);
 });
 
-for (const pathname of ["/traces", "/insights/new"]) {
+for (const pathname of ["/traces"]) {
   test(`date menus on ${pathname} stay open inside and close outside, including after replacement`, () => {
     const inside = {
       closest() {
@@ -1379,16 +1379,14 @@ test("a chart swapped into a page without vega loads the vega trio in order, the
       appended.push(script);
     },
   };
-  const chart = { id: "insights-crosstab" };
+  const chart = { id: "report-chart" };
   const island = {
     textContent: '{"mark":"bar"}',
-    getAttribute: () => "insights-crosstab",
+    getAttribute: () => "report-chart",
   };
   const scope = {
     querySelector: (selector) =>
-      selector === ".vega-chart" || selector === "#insights-crosstab"
-        ? chart
-        : null,
+      selector === ".vega-chart" || selector === "#report-chart" ? chart : null,
     querySelectorAll: (selector) =>
       selector === "[data-vega-for]" ? [island] : [],
   };
@@ -1430,16 +1428,14 @@ test("a vega script that fails to load marks the swapped chart as failed and the
       appended.push(script);
     },
   };
-  const chart = { id: "insights-crosstab", textContent: "" };
+  const chart = { id: "report-chart", textContent: "" };
   const island = {
     textContent: '{"mark":"bar"}',
-    getAttribute: () => "insights-crosstab",
+    getAttribute: () => "report-chart",
   };
   const scope = {
     querySelector: (selector) =>
-      selector === ".vega-chart" || selector === "#insights-crosstab"
-        ? chart
-        : null,
+      selector === ".vega-chart" || selector === "#report-chart" ? chart : null,
     querySelectorAll: (selector) =>
       selector === "[data-vega-for]"
         ? [island]
@@ -1486,19 +1482,17 @@ test("two chart swaps into one target while vega loads fetch vega once and embed
       appended.push(script);
     },
   };
-  const chart = { id: "insights-crosstab" };
+  const chart = { id: "report-chart" };
   let spec = '{"mark":"bar"}';
   const island = {
     get textContent() {
       return spec;
     },
-    getAttribute: () => "insights-crosstab",
+    getAttribute: () => "report-chart",
   };
   const scope = {
     querySelector: (selector) =>
-      selector === ".vega-chart" || selector === "#insights-crosstab"
-        ? chart
-        : null,
+      selector === ".vega-chart" || selector === "#report-chart" ? chart : null,
     querySelectorAll: (selector) =>
       selector === "[data-vega-for]" ? [island] : [],
   };
@@ -1529,7 +1523,7 @@ test("two chart swaps into one target while vega loads fetch vega once and embed
   assert.deepEqual(embeds, ['{"mark":"line"}']);
 });
 
-test("a swap without a chart draws its insights maps and never loads vega", () => {
+test("a swap without a chart never loads vega", () => {
   const app = loadDashboard();
   const appended = [];
   app.document.head = {
@@ -1548,7 +1542,7 @@ test("a swap without a chart draws its insights maps and never loads vega", () =
 
   app.body.emit("htmx:afterSwap", { detail: { target: scope } });
 
-  assert.deepEqual(queried, [".insights-map-chart"]);
+  assert.deepEqual(queried, []);
   assert.deepEqual(appended, []);
 });
 

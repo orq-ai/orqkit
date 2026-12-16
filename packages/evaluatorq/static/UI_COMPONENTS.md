@@ -2,7 +2,7 @@
 
 Use `ui-components.js` and `ui-components.css` to reuse the foldout, result feedback, and precondition presentation from Signals. The components have no framework or Signals dependency and use the dashboard tokens in `dashboard-chrome.css`.
 
-Start the dashboard with `serveDashboard()` from `src/lib/dashboard/app.ts`, then open `/static/ui-components-example.html` on that server for a working example with fixed data. The example loads the components directly and never loads `insights-signals.js`.
+Start the dashboard with `serveDashboard()` from `src/lib/dashboard/app.ts`, then open `/static/ui-components-example.html` on that server for a working example with fixed data.
 
 ## Load and render
 

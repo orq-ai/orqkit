@@ -120,12 +120,6 @@ const NAV: readonly [string, string, string, string][] = [
   ["find", "Trace search", "/find", FIND_ICON],
   ["traces", "Traces", "/traces", TRACE_ICON],
   [
-    "insights",
-    "Insights",
-    "/insights",
-    '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 6-7"/>',
-  ],
-  [
     "settings",
     "Settings",
     "/settings",
