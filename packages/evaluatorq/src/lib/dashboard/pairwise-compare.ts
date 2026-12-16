@@ -1,4 +1,3 @@
-import { loadTypedReport } from "../common/dashboard/library.js";
 import { pairIndicesByKey } from "../common/matching.js";
 import { esc, kpiCards, pct } from "../common/reports/html-helpers.js";
 import { pyFixed, pyPercent } from "../common/reports/number-format.js";
@@ -6,7 +5,6 @@ import { fleissKappa, kappaLabel, verdict } from "../pairwise-reports/stats.js";
 import type { PairwiseRun } from "../pairwise-run.js";
 import { comparePage, loadComparePair } from "./compare-page.js";
 import { minuteStamp } from "./format.js";
-import { htmlResponse } from "./http.js";
 import {
   pwSideColour,
   pwSideLabel,
@@ -14,8 +12,6 @@ import {
 } from "./pairwise-palette.js";
 import { intervalBar } from "./pairwise-tabs.js";
 import { panel } from "./report-kit.js";
-import { page } from "./shell.js";
-import { reportBackLink } from "./view.js";
 
 const MATCH_WARN_BELOW = 0.5;
 const DASH = "\u2014";
