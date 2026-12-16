@@ -4,8 +4,8 @@ import random
 import sys
 from importlib.metadata import version
 
-if version('evaluatorq') != '1.85.0':
-    raise SystemExit('Use evaluatorq v1.85.0, commit a59c3a862dcb6a991ba660fe1bd13f56838b73ed')
+if version('evaluatorq') != '1.118.0':
+    raise SystemExit('Use evaluatorq v1.118.0, commit d82e950fbb996c0ab7e7dbf034171b31b2aae91b')
 
 from evaluatorq.ranking import JudgedComparison, fit_bt
 
@@ -35,5 +35,5 @@ def build_case(size, mode, rng, seed):
 rng = random.Random(5992026)
 cases = [build_case(size, mode, rng, 5992026) for size in [3, 10, 50] for mode in range(4)]
 cases.extend(build_case(50, 2, random.Random(seed), seed) for seed in [5991, 5992, 5993])
-json.dump({'source': 'a59c3a862dcb6a991ba660fe1bd13f56838b73ed', 'pythonVersion': '1.85.0',
+json.dump({'source': 'd82e950fbb996c0ab7e7dbf034171b31b2aae91b', 'pythonVersion': '1.118.0',
            'probabilityTolerance': .0003, 'cases': cases}, sys.stdout, separators=(',', ':'))
