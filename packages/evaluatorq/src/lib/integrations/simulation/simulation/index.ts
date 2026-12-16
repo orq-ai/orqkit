@@ -842,6 +842,17 @@ export interface GenerateAndSimulateParams
   scenarioSeeds?: string[];
   generationInstructions?: string;
   edgeCasePercentage?: number;
+  /**
+   * Receives the generated datapoints before the simulations run.
+   *
+   * Setting this switches the execution path. Without it, the generated
+   * personas and scenarios are paired inside the simulation core. With it, a
+   * `DatapointGenerator` first builds the full persona x scenario datapoints,
+   * including each first message (an extra LLM call per datapoint, billed as
+   * generation usage). The callback is awaited with those datapoints, and the
+   * simulations then run from them instead of from the raw personas and
+   * scenarios.
+   */
   emitDatapoints?: (datapoints: Datapoint[]) => void | Promise<void>;
 }
 
