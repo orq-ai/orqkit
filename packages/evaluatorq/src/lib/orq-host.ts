@@ -1,4 +1,5 @@
-export const DEFAULT_ORQ_HOST = "https://my.orq.ai";
+import { DEFAULT_ORQ_BASE_URL } from "./common/env-config.js";
+
 const ROUTER_PATH = "/v3/router";
 
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -41,7 +42,7 @@ export function resolveOrqHost(): string {
   const orqBaseUrl = process.env.ORQ_BASE_URL;
   return orqBaseUrl
     ? normalizeHost("ORQ_BASE_URL", orqBaseUrl)
-    : DEFAULT_ORQ_HOST;
+    : DEFAULT_ORQ_BASE_URL;
 }
 
 /** An explicit `baseUrl` param, normalised like ORQ_BASE_URL, else the resolved host. */
