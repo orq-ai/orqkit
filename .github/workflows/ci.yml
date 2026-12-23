@@ -48,7 +48,7 @@ jobs:
       - name: Verify Python loading
         env:
           EVALUATORQ_PYTHON: python
-        run: bun test packages/evaluatorq/tests/lib/python-load-interop.spec.ts
+        run: bun test packages/evaluatorq/tests/lib/python-load-interop.spec.ts packages/evaluatorq/tests/lib/python-generator-freshness.spec.ts
 
       - name: Cache Nx
         uses: actions/cache@v4

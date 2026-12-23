@@ -60,7 +60,7 @@ export async function loadRedteamReplay(
     raw.some((row) => record(row) && "persona" in row && "scenario" in row)
   )
     throw new ReplayError(
-      `${filename} is an agent simulation run, not a red team run. Replay it with: eq sim simulate --from-run ${filename} --target <target>`,
+      `${filename} is an agent simulation run, not a red team run. Replay it with: orq sim simulate --from-run ${filename} --target <target>`,
     );
   const datapoints = raw.map((inputs, index): DataPoint => {
     if (!record(inputs))

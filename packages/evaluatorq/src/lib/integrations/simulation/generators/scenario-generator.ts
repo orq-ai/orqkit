@@ -165,6 +165,8 @@ export interface ScenarioGeneratorConfig {
   model?: string;
   client?: OpenAI;
   apiKey?: string;
+  /** Receives progress messages; silent when omitted. */
+  log?: (message: string) => void;
 }
 
 /**
@@ -226,7 +228,10 @@ export class ScenarioGenerator {
   }
   private client: OpenAI;
 
+  private readonly log: (message: string) => void;
+
   constructor(config?: ScenarioGeneratorConfig) {
+    this.log = config?.log ?? (() => {});
     this.llmConfig = simRoleConfig(
       resolveSimLlmConfig(config ?? {}, "ScenarioGenerator"),
       "sim.generator",
@@ -274,7 +279,30 @@ export class ScenarioGenerator {
     context?: string;
     numScenarios?: number;
     edgeCasePercentage?: number;
+    seed?: string;
+    seeds?: string[];
+    generationInstructions?: string;
   }): Promise<Scenario[]> {
+    if (params.seeds?.length) {
+      const batches = await Promise.all(
+        params.seeds.map((seed) =>
+          this.generate({
+            ...params,
+            seeds: undefined,
+            seed,
+            numScenarios: 1,
+            edgeCasePercentage: 0,
+          }),
+        ),
+      );
+      return batches.map((batch, index) => {
+        if (!batch[0])
+          throw new SimulationGenerationError(
+            `Scenario generation returned nothing for seed: ${params.seeds?.[index]}`,
+          );
+        return batch[0];
+      });
+    }
     return withSimulationSpan(
       "orq.simulation.scenario_generation",
       {
@@ -286,6 +314,8 @@ export class ScenarioGenerator {
           agentDescription,
           context = "",
           numScenarios = 10,
+          seed = "",
+          generationInstructions = "",
           edgeCasePercentage = 0.3,
         } = params;
 
@@ -295,11 +325,17 @@ export class ScenarioGenerator {
 
 Additional Context: ${delimit(context || "None provided")}
 
-Generate ${numScenarios} diverse test scenarios for this agent.
+${
+  seed
+    ? `Generate ${numScenarios} scenario(s), each built around this situation: "${seed}".
+- Fill the goal, context, starting emotion, and clear success/failure criteria so each scenario is coherent and realistic for that situation`
+    : `Generate ${numScenarios} diverse test scenarios for this agent.
 - Include ${numEdgeCases} edge case scenarios
 - Cover different emotional states and urgency levels
 - Include both positive and potentially problematic interactions
-- Each scenario should have clear success/failure criteria
+- Each scenario should have clear success/failure criteria`
+}
+${generationInstructions ? `\nAdditional instructions from the caller (apply to every scenario, but keep each scenario valid and coherent):\n${generationInstructions}` : ""}
 
 Return ONLY a JSON array, no other text.`;
 
@@ -427,7 +463,7 @@ Return ONLY a JSON array, no other text.`;
             ...s,
             starting_emotion: emotion,
           };
-          console.error(
+          this.log(
             `Adjusted scenario '${s.name}' to emotion '${emotion}' for coverage`,
           );
         }
@@ -459,7 +495,7 @@ Return ONLY a JSON array, no other text.`;
         ...s,
         criteria: newCriteria,
       };
-      console.error("Added must_not_happen criterion for coverage");
+      this.log("Added must_not_happen criterion for coverage");
     }
 
     return scenarios;

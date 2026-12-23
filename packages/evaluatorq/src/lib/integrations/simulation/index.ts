@@ -206,6 +206,7 @@ export {
   exportResultsToJsonl,
   loadDatapointsFromJsonl,
   resultsToJsonl,
+  toOrqDatasetRows,
 } from "./utils/dataset-export.js";
 export {
   buildDatapointSystemPrompt,
