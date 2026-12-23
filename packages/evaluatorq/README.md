@@ -21,6 +21,7 @@ An evaluation framework library that provides a flexible way to run parallel eva
 - [Vercel AI SDK Integration](#-vercel-ai-sdk-integration)
 - [Configuration](#-configuration)
 - [Orq Platform Integration](#-orq-platform-integration)
+- [Local agent sessions](#local-agent-sessions)
 - [OpenTelemetry Tracing](#-opentelemetry-tracing)
 - [Pass/Fail Tracking](#-passfail-tracking)
 - [API Reference](#-api-reference)
@@ -593,6 +594,14 @@ const tagEvaluators = signalEvaluators("tags");
 Selected tags also compute their metric dependencies. Results retain evidence and preconditions; missing source coverage produces `noBasis`, and `values()` omits those results. Tag evaluators fail when a tag fires. Numeric metrics produce a verdict only when a threshold is supplied, with values at or below it passing. Unsupported evaluator outputs are inconclusive. Evaluators accept native format models, chat message lists and objects containing `messages`.
 
 `classifyToolRoles` and `classifyToolDoors` are separate, opt-in model calls. Role classification sends unknown tool names. Door classification sends each distinct scrubbed tool input and its description, preserving the first and last 2,000 characters of long inputs. An unresolved door stays unknown. Neither classifier executes the tools being classified.
+
+## Local agent sessions
+
+`orq agent-sessions` searches coding-agent sessions on this machine from `claude-code`, `claude-desktop`, `codex` and `omp`. Subagent sessions are skipped. It lists matching sessions, and `--export` writes them to a trace snapshot file. Usage errors exit with code 2 and runtime failures with code 1.
+
+```bash
+orq agent-sessions --source codex --text "flaky test" --export sessions.json
+```
 
 ## 🔍 OpenTelemetry Tracing
 
