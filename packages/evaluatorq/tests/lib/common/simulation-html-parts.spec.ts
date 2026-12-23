@@ -21,13 +21,18 @@ for (const row of goldens.sections)
     if (!render) throw Error("missing renderer");
     expect(await render(section)).toBe(row.expected);
   });
+// The apply forms leave out Python's agent_key field: the server takes the agent from the run.
+const withoutAgentField = (html: string) =>
+  html
+    .replace(/<input type="hidden" id="rt-apply-agent-field"[^>]*>/g, "")
+    .replaceAll(' hx-include="#rt-apply-agent-field"', "");
 for (const row of goldens.recommendations)
   test(`Python simulation recommendation ${row.label}`, () => {
     expect(
       simulationRecommendations('r<&"', new SimulationRun(row.input), {
         standalone: row.standalone,
       }).replaceAll(csrfToken(), "CSRF"),
-    ).toBe(row.expected);
+    ).toBe(withoutAgentField(row.expected));
   });
 for (const row of goldens.labels)
   test(`Python metric label ${row.input}`, () => {

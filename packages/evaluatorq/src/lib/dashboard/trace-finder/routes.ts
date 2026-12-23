@@ -39,6 +39,7 @@ import {
   type DashboardAuth,
   resolveDashboardAuth,
 } from "../auth.js";
+import { htmlResponse as html, textResponse as text } from "../http.js";
 import { cliSlugRenderScope } from "../orq-workspace.js";
 import { requestRejected } from "../security.js";
 import {
@@ -473,21 +474,6 @@ export class FinderState {
     return store;
   }
 }
-
-const html = (
-  content: string,
-  status = 200,
-  headers: Record<string, string> = {},
-) =>
-  new Response(content, {
-    status,
-    headers: { "content-type": "text/html; charset=utf-8", ...headers },
-  });
-const text = (content: string, status: number) =>
-  new Response(content, {
-    status,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
 
 const pyInt = (raw: string): number => {
   const trimmed = raw.trim();

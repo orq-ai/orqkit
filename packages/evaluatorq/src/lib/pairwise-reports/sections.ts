@@ -188,7 +188,7 @@ function buildJudgesSection(run: PairwiseRun): ReportSection {
   return { kind: "pairwise_judges", title: "Judges", data };
 }
 
-function classifyObservations(
+export function classifyObservations(
   vote: PairwiseVote,
   run: PairwiseRun,
 ): ClassifyObservationView[] {
