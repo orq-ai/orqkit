@@ -79,12 +79,8 @@ describe("CriteriaTracker", () => {
     const tracker = new CriteriaTracker(scenario);
     tracker.observe([occurred("criteria_0")]);
     expect(tracker.verified).toBe(true);
+    expect(tracker.hasAudit).toBe(true);
     expect(tracker.unauditedIds).toEqual(["criteria_1"]);
-  });
-
-  test("an occurred criterion needs no further audit", () => {
-    const tracker = new CriteriaTracker(scenario);
-    tracker.observe([occurred("criteria_0")]);
     tracker.observe([notOccurred("criteria_1")]);
     expect(tracker.verified).toBe(true);
   });

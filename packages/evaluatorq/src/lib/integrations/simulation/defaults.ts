@@ -5,11 +5,6 @@
 /** Model used for the user simulator, judge and generators. */
 export const DEFAULT_SIMULATION_MODEL = "openai/gpt-6-luna";
 
-/** The simulation model: EVALUATORQ_FAST_MODEL, as in Python's fast role, or the default. */
-export function resolveSimulationModel(): string {
-  return process.env.EVALUATORQ_FAST_MODEL?.trim() || DEFAULT_SIMULATION_MODEL;
-}
-
 const DEFAULT_LLM_MAX_TOKENS = 10_000;
 
 const warnedLLMMaxTokens = new Set<string>();

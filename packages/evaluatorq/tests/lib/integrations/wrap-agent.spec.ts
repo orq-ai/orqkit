@@ -43,22 +43,22 @@ function createMockLangChainAgent() {
 // Mock convert modules so we isolate wrapper logic from conversion
 // ---------------------------------------------------------------------------
 
-// AI SDK convert mock
+// Bun keeps module mocks for the whole run, so each mock keeps the real exports for the
+// specs that load these modules later.
+const realAiSdkConvert = await import(
+  "../../../src/lib/integrations/ai-sdk/convert.js"
+);
+const realLangChainConvert = await import(
+  "../../../src/lib/integrations/langchain/convert.js"
+);
+
 mock.module("../../../src/lib/integrations/ai-sdk/convert.js", () => ({
+  ...realAiSdkConvert,
   convertToOpenResponses: () => ({ output: [] }),
 }));
-
-// LangChain convert mock
 mock.module("../../../src/lib/integrations/langchain/convert.js", () => ({
+  ...realLangChainConvert,
   convertToOpenResponses: () => ({ output: [] }),
-}));
-
-// LangChain dependency mocks — these are needed at import time
-mock.module("@langchain/core/tools", () => ({
-  toJsonSchema: (s: unknown) => s,
-}));
-mock.module("@langchain/core/utils/json_schema", () => ({
-  toJsonSchema: (s: unknown) => s,
 }));
 
 // Now import the wrappers (after mocks are set up)
