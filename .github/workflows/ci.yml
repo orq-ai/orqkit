@@ -37,6 +37,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Setup Python for wire compatibility checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Python reference
+        run: python -m pip install "evaluatorq==1.85.0" "openai==2.32.0"
+
+      - name: Verify Python loading
+        env:
+          EVALUATORQ_PYTHON: python
+        run: bun test packages/evaluatorq/tests/lib/python-load-interop.spec.ts
+
       - name: Cache Nx
         uses: actions/cache@v4
         with:
