@@ -53,14 +53,6 @@ mock.module("../../../src/lib/integrations/langchain/convert.js", () => ({
   convertToOpenResponses: () => ({ output: [] }),
 }));
 
-// LangChain dependency mocks — these are needed at import time
-mock.module("@langchain/core/tools", () => ({
-  toJsonSchema: (s: unknown) => s,
-}));
-mock.module("@langchain/core/utils/json_schema", () => ({
-  toJsonSchema: (s: unknown) => s,
-}));
-
 // Now import the wrappers (after mocks are set up)
 const { wrapAISdkAgent } = await import(
   "../../../src/lib/integrations/ai-sdk/wrap-agent.js"

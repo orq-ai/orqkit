@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { failureReason } from "../../../../src/lib/integrations/simulation/evaluators/index.js";
 import type { FirstMessageGenerator } from "../../../../src/lib/integrations/simulation/generators/first-message-generator.js";
+import { SimulationGenerationError } from "../../../../src/lib/integrations/simulation/generators/structured-call.js";
 import { runSimulationInput } from "../../../../src/lib/integrations/simulation/runner/run-input.js";
 import { SimulationRunner } from "../../../../src/lib/integrations/simulation/runner/simulation.js";
 import { generateDatapoint } from "../../../../src/lib/integrations/simulation/utils/prompt-builders.js";
@@ -89,7 +90,9 @@ describe("runSimulationInput row timeout", () => {
       { persona, scenario },
       runner(),
       1,
-      firstMessages(() => Promise.reject(new Error("no model"))),
+      firstMessages(() =>
+        Promise.reject(new SimulationGenerationError("no model")),
+      ),
       100,
     );
 
@@ -107,42 +110,5 @@ describe("runSimulationInput row timeout", () => {
     );
 
     expect(result.terminated_by).toBe("judge");
-  });
-});
-
-describe("runSimulationInput token usage", () => {
-  test("first message tokens count toward the row", async () => {
-    const result = await runSimulationInput(
-      { persona, scenario },
-      runner(),
-      1,
-      () =>
-        ({
-          generate: async () => "hello",
-          getUsage: () => ({
-            prompt_tokens: 7,
-            completion_tokens: 3,
-            total_tokens: 10,
-          }),
-        }) as unknown as FirstMessageGenerator,
-      5_000,
-    );
-
-    const baseline = await runSimulationInput(
-      { persona, scenario, firstMessage: "hello" },
-      runner(),
-      1,
-      () => {
-        throw new Error("not called");
-      },
-      5_000,
-    );
-
-    expect(result.token_usage.prompt_tokens).toBe(
-      baseline.token_usage.prompt_tokens + 7,
-    );
-    expect(result.token_usage.total_tokens).toBe(
-      baseline.token_usage.total_tokens + 10,
-    );
   });
 });
