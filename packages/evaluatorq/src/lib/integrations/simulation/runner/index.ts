@@ -3,7 +3,6 @@
  */
 
 export {
-  type RunBatchParams,
   type RunParams,
   SimulationRunner,
   type SimulationRunnerConfig,

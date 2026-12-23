@@ -123,45 +123,6 @@ describe("SimulationRunner.run() never-throws contract", () => {
 });
 
 // ---------------------------------------------------------------------------
-// runWithTimeout
-// ---------------------------------------------------------------------------
-
-describe("SimulationRunner.runBatch()", () => {
-  test("returns error results for empty ORQ_API_KEY", async () => {
-    const originalKey = process.env.ORQ_API_KEY;
-    delete process.env.ORQ_API_KEY;
-
-    try {
-      const runner = new SimulationRunner({
-        targetCallback: dummyCallback,
-      });
-      const results = await runner.runBatch({
-        datapoints: [makeDatapoint()],
-        timeoutPerSimulation: 5000,
-      });
-
-      expect(results).toHaveLength(1);
-      expect(results[0]?.terminated_by).toBe("error");
-    } finally {
-      if (originalKey) {
-        process.env.ORQ_API_KEY = originalKey;
-      }
-    }
-  });
-
-  test("handles empty datapoints array", async () => {
-    const runner = new SimulationRunner({
-      targetCallback: dummyCallback,
-    });
-    const results = await runner.runBatch({
-      datapoints: [],
-    });
-
-    expect(results).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // close()
 // ---------------------------------------------------------------------------
 

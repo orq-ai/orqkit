@@ -385,6 +385,34 @@ export function recordLLMResponse(
   }
 }
 
+/**
+ * Run one LLM request in an LLM span: record the input, hand over the trace
+ * headers that link the router's spans to this trace, and record the response.
+ */
+export async function withTracedLLMCall<T>(
+  options: LLMSpanOptions,
+  messages: ReadonlyArray<{ role: string; content?: unknown }>,
+  run: (call: {
+    headers: Record<string, string>;
+    record: (response: Parameters<typeof recordLLMResponse>[1]) => void;
+  }) => Promise<T>,
+): Promise<T> {
+  return withLLMSpan(options, async (span) => {
+    recordLLMInput(
+      span,
+      messages.map((m) => ({
+        role: String(m.role),
+        content: typeof m.content === "string" ? m.content : "",
+      })),
+    );
+    const headers = await getTraceContextHeaders();
+    return run({
+      headers,
+      record: (response) => recordLLMResponse(span, response),
+    });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Attribute helpers
 // ---------------------------------------------------------------------------
