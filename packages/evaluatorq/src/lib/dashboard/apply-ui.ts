@@ -97,3 +97,26 @@ export function renderSimRecApplyButton(
 ): string {
   return recApplyButton(rid, "sim", "result_index", String(resultIndex), rec);
 }
+
+export function drawer(
+  title: string,
+  body: string,
+  footer = "",
+  options: { dismissRoute?: string; drawerId?: string } = {},
+): string {
+  const { dismissRoute = "/apply/dismiss", drawerId = DRAWER_ID } = options;
+  const close =
+    `<button class="rt-drawer-close" aria-label="Close" ` +
+    `hx-get="${dismissRoute}" hx-target="#${drawerId}" hx-swap="innerHTML">&times;</button>`;
+  const overlay = `<div class="rt-drawer-overlay" hx-get="${dismissRoute}" hx-target="#${drawerId}" hx-swap="innerHTML"></div>`;
+  const footerHtml = footer
+    ? `<div class="rt-drawer-footer">${footer}</div>`
+    : "";
+  return (
+    `${overlay}` +
+    `<aside class="rt-drawer" role="dialog" aria-modal="true" aria-labelledby="${drawerId}-title" tabindex="-1">` +
+    `<div class="rt-drawer-head"><h3 class="rt-drawer-title" id="${drawerId}-title">${title}</h3>${close}</div>` +
+    `<div class="rt-drawer-body">${body}</div>` +
+    `${footerHtml}</aside>`
+  );
+}
