@@ -1,10 +1,8 @@
 import { execFile } from "node:child_process";
-import { constants } from "node:fs";
-import { access } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { cliProcess } from "../common/cli-oauth.js";
 import { isRecord as record } from "../common/records.js";
 import { codepointCompare, pythonCasefold } from "../common/sanitize.js";
 import { resolveOrqHost } from "../orq-host.js";
@@ -41,22 +39,8 @@ const emptyOAuth = (
   error: string | null = null,
   workspaces: OrqWorkspace[] = [],
 ): OAuthScopes => ({ workspaces, projects: [], error });
-export async function findOrqCli(): Promise<string | null> {
-  const extensions =
-    process.platform === "win32"
-      ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")
-      : [""];
-  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
-    for (const extension of extensions) {
-      const path = join(directory, `orq${extension}`);
-      try {
-        await access(path, constants.X_OK);
-        return path;
-      } catch {}
-    }
-  }
-  return null;
-}
+export const findOrqCli = async (): Promise<string | null> =>
+  cliProcess.which("orq");
 interface CliOptions {
   profile: string | null;
   timeoutMs: number;
